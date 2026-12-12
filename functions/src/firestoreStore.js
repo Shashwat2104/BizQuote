@@ -94,16 +94,20 @@ function createFirestorePaymentStore(db) {
 
     async markOrderPending(uid, orderId, details) {
       const paymentRef = db.collection("users").doc(uid).collection("payments").doc(orderId);
-      await paymentRef.set(
-        {
+      // Transactional so a concurrent webhook's VERIFIED is never downgraded (which would allow a second grant).
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(paymentRef);
+        if (!snap.exists || snap.data().status === "VERIFIED") {
+          return;
+        }
+        tx.update(paymentRef, {
           status: "PENDING",
           entitlementGrantStatus: "PENDING",
           razorpayPaymentId: String(details.razorpayPaymentId || "").slice(0, 80),
           providerStatus: String(details.providerStatus || "authorized").slice(0, 40),
           updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+        });
+      });
     },
 
     async markOrderFailed(uid, orderId, details) {

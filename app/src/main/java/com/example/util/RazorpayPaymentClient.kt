@@ -15,6 +15,7 @@ import com.example.data.WarrantyEditDraft
 import com.google.firebase.Timestamp
 import com.razorpay.Checkout
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
@@ -113,8 +114,30 @@ enum class RazorpayEnvironmentMode {
  */
 class RazorpayPaymentClient(
     private val httpClient: OkHttpClient = sharedHttpClient,
-    private val baseUrlProvider: () -> String = { configuredApiBaseUrl() }
+    private val baseUrlProvider: () -> String = { configuredApiBaseUrl() },
+    private val retryDelayMs: Long = 1_000L
 ) {
+
+    /**
+     * Runs an idempotent payment-confirmation call (verify / status) on a fresh connection and retries
+     * transport or gateway failures. Server verification is idempotent, so a repeat never double-grants.
+     */
+    private suspend fun <T> withPaymentConfirmationRetry(block: () -> T): T {
+        var attempt = 1
+        while (true) {
+            // The user just spent 20-80 s in the Razorpay/UPI app; pooled connections may be silently dead
+            // and would hang until the 20 s read timeout instead of failing fast.
+            httpClient.connectionPool.evictAll()
+            try {
+                return block()
+            } catch (e: RazorpayApiException) {
+                val transient = e.httpStatus == 0 || e.httpStatus == 500 || e.httpStatus == 502 || e.httpStatus == 504
+                if (!transient || attempt >= CONFIRMATION_MAX_ATTEMPTS) throw e
+            }
+            delay(retryDelayMs * attempt)
+            attempt++
+        }
+    }
 
     /**
      * Lightweight unauthenticated GET /api/health warm-up call triggered when the Plans & Billing
@@ -810,14 +833,14 @@ class RazorpayPaymentClient(
                 .build()
 
             val startMs = SystemClock.elapsedRealtime()
-            executeJsonRequest(request) { json ->
+            withPaymentConfirmationRetry { executeJsonRequest(request) { json ->
                 parseVerifyResponseJson(
                     json = json,
                     fallbackOrderId = payload.razorpayOrderId,
                     fallbackPaymentId = payload.razorpayPaymentId,
                     elapsedMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
                 )
-            }
+            } }
         }
     }
 
@@ -848,14 +871,14 @@ class RazorpayPaymentClient(
                 .build()
 
             val startMs = SystemClock.elapsedRealtime()
-            executeJsonRequest(request) { json ->
+            withPaymentConfirmationRetry { executeJsonRequest(request) { json ->
                 parseVerifyResponseJson(
                     json = json,
                     fallbackOrderId = cleanOrderId,
                     fallbackPaymentId = "",
                     elapsedMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(0L)
                 )
-            }
+            } }
         }
     }
 
@@ -986,6 +1009,7 @@ class RazorpayPaymentClient(
         const val PLAN_MONTHLY_PREMIUM = "MONTHLY_PREMIUM"
         const val PLAN_PER_QUOTATION = "PER_QUOTATION"
         const val MIN_AMOUNT_PAISE = 100L
+        const val CONFIRMATION_MAX_ATTEMPTS = 3
         const val MONTHLY_PRICE_INR = 100
         const val PER_QUOTATION_PRICE_INR = 10
 
