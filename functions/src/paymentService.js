@@ -676,21 +676,8 @@ function createPaymentService({
       };
     }
 
-    if (trustedOrder.status === "FAILED") {
-      return {
-        verified: false,
-        pending: false,
-        status: "FAILED",
-        orderId: trustedOrder.razorpayOrderId,
-        paymentId: trustedOrder.razorpayPaymentId || "",
-        planType: trustedOrder.planType,
-        amountInr: trustedOrder.amountInr,
-        creditsAdded: trustedOrder.creditsAdded,
-        message: trustedOrder.lastVerificationError || "Payment failed or was cancelled.",
-      };
-    }
-
-    // Reconcile CREATED / PENDING order directly with Razorpay server-to-server API
+    // Reconcile CREATED / PENDING / FAILED order directly with Razorpay server-to-server API.
+    // FAILED is re-checked because Razorpay checkout retries can capture a later payment on the same order.
     const { client } = getClient();
     if (typeof client.fetchOrderPayments === "function") {
       const payments = await client.fetchOrderPayments(trustedOrder.razorpayOrderId);
@@ -762,6 +749,20 @@ function createPaymentService({
           message: "Payment is authorized and awaiting capture confirmation. Check again shortly.",
         };
       }
+    }
+
+    if (trustedOrder.status === "FAILED") {
+      return {
+        verified: false,
+        pending: false,
+        status: "FAILED",
+        orderId: trustedOrder.razorpayOrderId,
+        paymentId: trustedOrder.razorpayPaymentId || "",
+        planType: trustedOrder.planType,
+        amountInr: trustedOrder.amountInr,
+        creditsAdded: trustedOrder.creditsAdded,
+        message: trustedOrder.lastVerificationError || "Payment failed or was cancelled.",
+      };
     }
 
     return {

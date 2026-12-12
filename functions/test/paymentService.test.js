@@ -930,3 +930,70 @@ test("GET /api/payment-status/:orderId reconciles interrupted order captured at 
   assert.equal(store.users.get("user_alice").paidQuotationCredits, 5);
 });
 
+
+test("GET /api/payment-status re-checks a FAILED order: later captured retry is verified, otherwise stays FAILED", async () => {
+  const store = createInMemoryStore();
+  let payments = [];
+  const paymentService = createPaymentService({
+    config: { razorpayKeyId: TEST_KEY_ID, razorpayKeySecret: TEST_KEY_SECRET, razorpayWebhookSecret: TEST_WEBHOOK_SECRET },
+    store,
+    razorpayClient: {
+      async createOrder({ amountPaise, currency, receipt }) {
+        return { id: "order_FailRetry01", amount: amountPaise, currency, receipt, status: "created" };
+      },
+      async fetchPayment() { throw new Error("Unused"); },
+      async fetchOrderPayments() { return payments; },
+    },
+    nowMs: () => 1_750_000_000_000,
+  });
+  await paymentService.createOrder({ uid: "user_alice", planType: PLAN_PER_QUOTATION, quantity: 2 });
+  // First attempt failed (e.g. payment.failed webhook for a wrong UPI PIN)
+  await store.markOrderFailed("user_alice", "order_FailRetry01", { razorpayPaymentId: "pay_Wrong01", providerStatus: "failed", failureReason: "Wrong PIN" });
+  payments = [{ id: "pay_Wrong01", order_id: "order_FailRetry01", amount: 2000, currency: "INR", status: "failed" }];
+
+  const stillFailed = await paymentService.getPaymentStatus({ uid: "user_alice", orderId: "order_FailRetry01" });
+  assert.equal(stillFailed.status, "FAILED");
+  assert.equal(stillFailed.pending, false);
+  assert.equal(stillFailed.verified, false);
+  assert.equal(store.users.get("user_alice"), undefined);
+
+  // Razorpay checkout retry captured a second payment on the same order
+  payments.push({ id: "pay_Retry02", order_id: "order_FailRetry01", amount: 2000, currency: "INR", status: "captured" });
+  const verified = await paymentService.getPaymentStatus({ uid: "user_alice", orderId: "order_FailRetry01" });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.paymentId, "pay_Retry02");
+  assert.equal(store.users.get("user_alice").paidQuotationCredits, 2);
+});
+
+test("firestoreStore.markOrderPending never downgrades a VERIFIED order (no second grant after webhook race)", async () => {
+  const { createFirestorePaymentStore } = require("../src/firestoreStore");
+  const docs = new Map();
+  const ref = (path) => ({
+    path,
+    collection: (c) => ({ doc: (d) => ref(`${path}/${c}/${d}`) }),
+  });
+  const db = {
+    collection: (c) => ({ doc: (d) => ref(`${c}/${d}`) }),
+    async runTransaction(fn) {
+      return fn({
+        async get(r) { const d = docs.get(r.path); return { exists: !!d, data: () => d }; },
+        update(r, data) { docs.set(r.path, { ...docs.get(r.path), ...data }); },
+      });
+    },
+  };
+  const fsStore = createFirestorePaymentStore(db);
+  const path = "users/u1/payments/order_Race01";
+
+  docs.set(path, { status: "VERIFIED", razorpayPaymentId: "pay_1", entitlementGrantStatus: "GRANTED" });
+  await fsStore.markOrderPending("u1", "order_Race01", { razorpayPaymentId: "pay_1", providerStatus: "authorized" });
+  assert.equal(docs.get(path).status, "VERIFIED");
+  assert.equal(docs.get(path).entitlementGrantStatus, "GRANTED");
+
+  docs.set(path, { status: "CREATED" });
+  await fsStore.markOrderPending("u1", "order_Race01", { razorpayPaymentId: "pay_2", providerStatus: "authorized" });
+  assert.equal(docs.get(path).status, "PENDING");
+  assert.equal(docs.get(path).razorpayPaymentId, "pay_2");
+
+  await fsStore.markOrderPending("u1", "order_Missing", { razorpayPaymentId: "pay_3" });
+  assert.equal(docs.has("users/u1/payments/order_Missing"), false);
+});

@@ -306,6 +306,48 @@ class RazorpayPaymentIntegrationRobolectricTest {
         assertEquals("SIGNATURE_MISMATCH", apiErr.errorCode)
     }
 
+    @Test
+    fun `verifyPayment retries dropped connections and gateway timeouts but never retries a rejection`() = runBlocking {
+        val verifiedJson = """{"verified":true,"pending":false,"status":"VERIFIED","orderId":"order_R1","paymentId":"pay_R1","message":"ok"}"""
+        fun respond(req: okhttp3.Request, code: Int, body: String) = Response.Builder()
+            .request(req).protocol(Protocol.HTTP_1_1).code(code).message("x")
+            .body(body.toResponseBody("application/json".toMediaType())).build()
+        val payload = RazorpayCheckoutPayload("order_R1", "pay_R1", "sig")
+        val base = { "https://pay.example.test" }
+
+        // 1st call: connection dropped (what produced "Could not reach payment server"), 2nd: Vercel 504, 3rd: verified.
+        var calls = 0
+        val flaky = OkHttpClient.Builder().addInterceptor { chain ->
+            calls++
+            when (calls) {
+                1 -> throw java.net.SocketTimeoutException("timeout")
+                2 -> respond(chain.request(), 504, "FUNCTION_INVOCATION_TIMEOUT")
+                else -> respond(chain.request(), 200, verifiedJson)
+            }
+        }.build()
+        val ok = RazorpayPaymentClient(flaky, base, retryDelayMs = 0L).verifyPayment("tok", payload)
+        assertTrue(ok.isSuccess)
+        assertTrue(ok.getOrThrow().verified)
+        assertEquals(3, calls)
+
+        // Persistent network failure: bounded attempts, then the existing NETWORK_ERROR surfaces for manual retry.
+        var downCalls = 0
+        val down = OkHttpClient.Builder().addInterceptor { downCalls++; throw java.io.IOException("unreachable") }.build()
+        val failed = RazorpayPaymentClient(down, base, retryDelayMs = 0L).verifyPayment("tok", payload)
+        assertEquals("NETWORK_ERROR", (failed.exceptionOrNull() as RazorpayApiException).errorCode)
+        assertEquals(RazorpayPaymentClient.CONFIRMATION_MAX_ATTEMPTS, downCalls)
+
+        // A definitive server rejection (bad signature) is returned at once, not retried.
+        var rejectCalls = 0
+        val reject = OkHttpClient.Builder().addInterceptor { chain ->
+            rejectCalls++
+            respond(chain.request(), 400, """{"error":{"code":"INVALID_SIGNATURE","message":"bad"}}""")
+        }.build()
+        val rejected = RazorpayPaymentClient(reject, base, retryDelayMs = 0L).verifyPayment("tok", payload)
+        assertEquals("INVALID_SIGNATURE", (rejected.exceptionOrNull() as RazorpayApiException).errorCode)
+        assertEquals(1, rejectCalls)
+    }
+
     // =========================================================================
     // 2. RazorpayPlansAndCheckoutDialog Lifecycle & Plan Selection UI Tests
     // =========================================================================
