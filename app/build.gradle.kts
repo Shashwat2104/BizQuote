@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.bizquote.qtxrkp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "5.0"
+    versionCode = 7
+    versionName = "7.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -93,6 +93,10 @@ android {
     includeInApk = false
     includeInBundle = true
   }
+}
+
+composeCompiler {
+  includeComposeMappingFile.set(false)
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files

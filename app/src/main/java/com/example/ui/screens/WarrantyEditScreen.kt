@@ -88,6 +88,8 @@ import com.example.data.WarrantyTerm
 import com.example.ui.components.FieldErrorText
 import com.example.ui.components.KeyboardSafeFormDialog
 import com.example.ui.components.ValidationErrorBanner
+import com.example.ui.components.WarrantyDurationSelectorField
+import com.example.ui.components.WarrantyTermsSelectorField
 import com.example.ui.components.bizQuoteOutlinedTextFieldColors
 import com.example.ui.theme.LocalSemanticStatusColors
 import java.math.BigDecimal
@@ -808,42 +810,25 @@ fun WarrantyEditScreen(
                         }
                     }
 
-                    Text(
-                        text = "Warranty Duration (Years)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    WarrantyDurationSelectorField(
+                        selectedDurationYears = selectedDurationYears,
+                        isCustomDuration = isCustomDuration,
+                        customYearsText = customYearsText,
+                        enabled = inputsEnabled,
+                        isError = durationError != null,
+                        onSelectPresetYears = { yrs ->
+                            isCustomDuration = false
+                            selectedDurationYears = yrs
+                            durationError = null
+                        },
+                        onSelectCustom = {
+                            isCustomDuration = true
+                            durationError = null
+                        },
+                        fieldTestTag = "warranty_edit_duration_dropdown",
+                        dialogTestTag = "warranty_edit_duration_picker_dialog",
+                        optionTagPrefix = "warranty_edit_duration_option_"
                     )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        QuotaPolicyHelper.WARRANTY_DURATION_PRESETS.forEach { yrs ->
-                            val selected = !isCustomDuration && selectedDurationYears == yrs
-                            FilterChip(
-                                selected = selected,
-                                enabled = inputsEnabled,
-                                onClick = {
-                                    isCustomDuration = false
-                                    selectedDurationYears = yrs
-                                    durationError = null
-                                },
-                                label = { Text(if (yrs == 1) "1 Year" else "$yrs Years") },
-                                modifier = Modifier.testTag("warranty_edit_duration_chip_$yrs")
-                            )
-                        }
-                        FilterChip(
-                            selected = isCustomDuration,
-                            enabled = inputsEnabled,
-                            onClick = {
-                                isCustomDuration = true
-                                durationError = null
-                            },
-                            label = { Text("Custom") },
-                            modifier = Modifier.testTag("warranty_edit_duration_chip_custom")
-                        )
-                    }
 
                     if (isCustomDuration) {
                         OutlinedTextField(
@@ -1141,28 +1126,15 @@ fun WarrantyEditScreen(
 
                     var showEditTermsPicker by remember { mutableStateOf(false) }
 
-                    OutlinedButton(
-                        onClick = { showEditTermsPicker = true },
+                    WarrantyTermsSelectorField(
+                        selectedLabels = editableClauses.map { clause ->
+                            clause.substringBefore(":").trim().ifBlank { clause.trim() }
+                        },
+                        totalAvailableCount = activeWarrantyTerms.size,
                         enabled = inputsEnabled,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("warranty_edit_select_terms_button")
-                    ) {
-                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (editableClauses.isNotEmpty()) {
-                                "Select Warranty Terms & Conditions (${editableClauses.size} selected)"
-                            } else {
-                                "Select Warranty Terms & Conditions"
-                            },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                        onClick = { showEditTermsPicker = true },
+                        testTagValue = "warranty_edit_select_terms_button"
+                    )
 
                     if (showEditTermsPicker) {
                         WarrantyTermsPickerDialog(
@@ -1346,126 +1318,6 @@ fun WarrantyEditScreen(
                         }
                     }
                     FieldErrorText(termsError)
-
-                    if (activeWarrantyTerms.isNotEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(
-                            text = "Reusable Warranty Term Templates",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .verticalScroll(rememberScrollState())
-                                .testTag("warranty_edit_templates_scroll_list"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            activeWarrantyTerms.forEach { term ->
-                                val formatted = term.formattedClause()
-                                val isSelected = editableClauses.any { it.trim() == formatted.trim() }
-                                var hasVisualOverflow by remember(term.content) { mutableStateOf(false) }
-                                var showTemplatePopup by remember { mutableStateOf(false) }
-                                val showViewMore = isTermContentLengthy(term.content, hasVisualOverflow)
-
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable(enabled = inputsEnabled) {
-                                            if (isSelected) {
-                                                editableClauses.removeAll { it.trim() == formatted.trim() }
-                                            } else if (editableClauses.size < 30) {
-                                                editableClauses.add(formatted)
-                                                termsError = null
-                                            } else {
-                                                termsError = "A maximum of 30 warranty conditions is allowed."
-                                            }
-                                        }
-                                        .testTag("warranty_edit_template_term_${term.id}")
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.Top,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 6.dp, vertical = 6.dp)
-                                    ) {
-                                        Checkbox(
-                                            checked = isSelected,
-                                            enabled = inputsEnabled,
-                                            onCheckedChange = { checked ->
-                                                if (checked) {
-                                                    if (!isSelected && editableClauses.size < 30) {
-                                                        editableClauses.add(formatted)
-                                                        termsError = null
-                                                    }
-                                                } else {
-                                                    editableClauses.removeAll { it.trim() == formatted.trim() }
-                                                }
-                                            }
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(top = 8.dp, end = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = term.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = term.content,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                onTextLayout = { result ->
-                                                    if (result.hasVisualOverflow != hasVisualOverflow) {
-                                                        hasVisualOverflow = result.hasVisualOverflow
-                                                    }
-                                                }
-                                            )
-                                            if (showViewMore) {
-                                                Text(
-                                                    text = "View More",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier
-                                                        .padding(top = 4.dp)
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .clickable { showTemplatePopup = true }
-                                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                                        .testTag("warranty_edit_template_view_more_${term.id}")
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                if (showTemplatePopup) {
-                                    TermConditionDetailDialog(
-                                        title = term.title.ifBlank { "Warranty Term Template" },
-                                        content = term.content,
-                                        badgeLabel = "Warranty Term Template",
-                                        isDefault = term.defaultSelected,
-                                        onDismiss = { showTemplatePopup = false }
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
 

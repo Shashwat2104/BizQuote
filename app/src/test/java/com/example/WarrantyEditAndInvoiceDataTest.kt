@@ -429,7 +429,8 @@ class WarrantyEditAndInvoiceDataTest {
         composeRule.onNodeWithTag("warranty_edit_amount_input").performScrollTo().performTextClearance()
         composeRule.onNodeWithTag("warranty_edit_amount_input").performTextInput("11062.5")
 
-        composeRule.onNodeWithTag("warranty_edit_duration_chip_5").performScrollTo().performClick()
+        composeRule.onNodeWithTag("warranty_edit_duration_dropdown").performScrollTo().performClick()
+        composeRule.onNodeWithTag("warranty_edit_duration_option_5").performClick()
         composeRule.onNodeWithText("06 Dec 2031").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("warranty_edit_customer_name_input").performScrollTo().performTextClearance()

@@ -11,52 +11,20 @@ import com.example.R
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-// Locally bundled Google Fonts (installed via font-util into res/font/)
-val InterFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Light),
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold)
-)
+// Locally bundled Google Fonts (single-weight static TTFs installed via font-util into res/font/).
+// Registering each static regular file at FontWeight.Normal allows Compose FontSynthesis
+// to render genuine bold/semibold visual hierarchy consistently across devices.
+val InterFontFamily = FontFamily(Font(R.font.inter, FontWeight.Normal))
 
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Light),
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
-)
+val PlusJakartaSansFontFamily = FontFamily(Font(R.font.plus_jakarta_sans, FontWeight.Normal))
 
-val SpaceGroteskFontFamily = FontFamily(
-    Font(R.font.space_grotesk, FontWeight.Light),
-    Font(R.font.space_grotesk, FontWeight.Normal),
-    Font(R.font.space_grotesk, FontWeight.Medium),
-    Font(R.font.space_grotesk, FontWeight.SemiBold),
-    Font(R.font.space_grotesk, FontWeight.Bold)
-)
+val SpaceGroteskFontFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
 
-val OutfitFontFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Light),
-    Font(R.font.outfit, FontWeight.Normal),
-    Font(R.font.outfit, FontWeight.Medium),
-    Font(R.font.outfit, FontWeight.SemiBold),
-    Font(R.font.outfit, FontWeight.Bold)
-)
+val OutfitFontFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
 
-val MerriweatherFontFamily = FontFamily(
-    Font(R.font.merriweather, FontWeight.Light),
-    Font(R.font.merriweather, FontWeight.Normal),
-    Font(R.font.merriweather, FontWeight.Medium),
-    Font(R.font.merriweather, FontWeight.SemiBold),
-    Font(R.font.merriweather, FontWeight.Bold)
-)
+val MerriweatherFontFamily = FontFamily(Font(R.font.merriweather, FontWeight.Normal))
 
-val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.Bold)
-)
+val JetBrainsMonoFontFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
 
 object FontFamilyResolver {
     private val customCache = ConcurrentHashMap<String, FontFamily>()

@@ -123,6 +123,8 @@ import java.text.NumberFormat
 import java.util.Locale
 import com.example.ui.components.ActionableErrorCard
 import com.example.ui.components.DestructiveConfirmationDialog
+import com.example.ui.components.WarrantyDurationSelectorField
+import com.example.ui.components.WarrantyTermsSelectorField
 import com.example.ui.components.FieldErrorText
 import com.example.ui.components.KeyboardSafeFormDialog
 import com.example.ui.components.SkeletonCardList
@@ -1580,33 +1582,24 @@ fun WarrantyBuilderScreen(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        QuotaPolicyHelper.WARRANTY_DURATION_PRESETS.forEach { yrs ->
-                            val selected = !isCustomDuration && selectedDurationYears == yrs
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    isCustomDuration = false
-                                    selectedDurationYears = yrs
-                                    durationError = null
-                                },
-                                label = { Text(if (yrs == 1) "1 Year" else "$yrs Years") },
-                                modifier = Modifier.testTag("warranty_duration_chip_$yrs")
-                            )
-                        }
-                        FilterChip(
-                            selected = isCustomDuration,
-                            onClick = {
-                                isCustomDuration = true
-                                durationError = null
-                            },
-                            label = { Text("Custom") },
-                            modifier = Modifier.testTag("warranty_duration_chip_custom")
-                        )
-                    }
+                    WarrantyDurationSelectorField(
+                        selectedDurationYears = selectedDurationYears,
+                        isCustomDuration = isCustomDuration,
+                        customYearsText = customYearsText,
+                        isError = durationError != null,
+                        onSelectPresetYears = { yrs ->
+                            isCustomDuration = false
+                            selectedDurationYears = yrs
+                            durationError = null
+                        },
+                        onSelectCustom = {
+                            isCustomDuration = true
+                            durationError = null
+                        },
+                        fieldTestTag = "warranty_duration_dropdown",
+                        dialogTestTag = "warranty_duration_picker_dialog",
+                        optionTagPrefix = "warranty_duration_option_"
+                    )
 
                     if (isCustomDuration) {
                         OutlinedTextField(
@@ -1724,28 +1717,16 @@ fun WarrantyBuilderScreen(
                     }
 
                     var showWarrantyTermsPicker by remember { mutableStateOf(false) }
-
-                    OutlinedButton(
-                        onClick = { showWarrantyTermsPicker = true },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("warranty_select_terms_button")
-                    ) {
-                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (selectedTermIds.isNotEmpty()) {
-                                "Select Warranty Terms & Conditions (${selectedTermIds.size} selected)"
-                            } else {
-                                "Select Warranty Terms & Conditions"
-                            },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    val selectedTerms = remember(activeWarrantyTerms, selectedTermIds.toList()) {
+                        activeWarrantyTerms.filter { selectedTermIds.contains(it.id) }
                     }
+
+                    WarrantyTermsSelectorField(
+                        selectedLabels = selectedTerms.map { it.title.ifBlank { it.content } },
+                        totalAvailableCount = activeWarrantyTerms.size,
+                        onClick = { showWarrantyTermsPicker = true },
+                        testTagValue = "warranty_select_terms_button"
+                    )
 
                     if (showWarrantyTermsPicker) {
                         WarrantyTermsPickerDialog(
@@ -1771,66 +1752,45 @@ fun WarrantyBuilderScreen(
 
                     if (activeWarrantyTerms.isEmpty()) {
                         Text(
-                            text = "No active warranty terms configured yet. Tap \"Add Term\" to create warranty-specific terms (separate from quotation terms).",
+                            text = "No active warranty terms configured yet. Tap \"Add Term\" to create warranty-specific terms.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
+                    } else if (selectedTerms.isNotEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 280.dp)
-                                .verticalScroll(rememberScrollState())
-                                .testTag("warranty_builder_terms_scroll_list"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .testTag("warranty_builder_selected_terms_summary"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            activeWarrantyTerms.forEach { term ->
-                                val isChecked = selectedTermIds.contains(term.id)
+                            selectedTerms.forEach { term ->
                                 var hasVisualOverflow by remember(term.content) { mutableStateOf(false) }
                                 var showTermPopup by remember { mutableStateOf(false) }
                                 val showViewMore = isTermContentLengthy(term.content, hasVisualOverflow)
 
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isChecked) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(
-                                        width = if (isChecked) 1.5.dp else 1.dp,
-                                        color = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                    ),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            if (isChecked) selectedTermIds.remove(term.id)
-                                            else selectedTermIds.add(term.id)
-                                        }
-                                        .testTag("warranty_builder_term_${term.id}")
+                                        .testTag("warranty_builder_selected_term_${term.id}")
                                 ) {
                                     Row(
-                                        verticalAlignment = Alignment.Top,
+                                        verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                                            .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
                                     ) {
-                                        Checkbox(
-                                            checked = isChecked,
-                                            onCheckedChange = { checked ->
-                                                if (checked && !selectedTermIds.contains(term.id)) selectedTermIds.add(term.id)
-                                                else if (!checked) selectedTermIds.remove(term.id)
-                                            }
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(top = 8.dp, end = 6.dp)
-                                        ) {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = term.title,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            Spacer(Modifier.height(2.dp))
                                             Text(
                                                 text = term.content,
                                                 style = MaterialTheme.typography.bodySmall,
@@ -1857,6 +1817,17 @@ fun WarrantyBuilderScreen(
                                                         .testTag("warranty_builder_term_view_more_${term.id}")
                                                 )
                                             }
+                                        }
+                                        IconButton(
+                                            onClick = { selectedTermIds.remove(term.id) },
+                                            modifier = Modifier.testTag("warranty_builder_remove_term_${term.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Remove selected warranty term",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
                                 }

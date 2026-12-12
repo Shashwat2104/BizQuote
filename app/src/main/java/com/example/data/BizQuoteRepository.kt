@@ -76,10 +76,24 @@ class BizQuoteRepository(
             db.collection("users").document(uid).collection("customers")
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        Customer::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.documents.mapNotNull { doc ->
+                        val data = doc.data ?: return@mapNotNull null
+                        Customer(
+                            id = doc.id,
+                            userId = (data["userId"]?.toString()).orEmpty().trim(),
+                            name = (data["name"]?.toString()).orEmpty().trim(),
+                            companyName = (data["companyName"]?.toString()).orEmpty().trim(),
+                            phone = (data["phone"]?.toString()).orEmpty().trim(),
+                            email = (data["email"]?.toString()).orEmpty().trim(),
+                            address = (data["address"]?.toString()).orEmpty().trim(),
+                            taxId = (data["taxId"]?.toString()).orEmpty().trim(),
+                            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+                            updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        )
+                    }.sortedWith(
+                        compareByDescending<Customer> { it.createdAt ?: Timestamp(0, 0) }
+                            .thenBy { it.name.lowercase() }
+                    )
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }

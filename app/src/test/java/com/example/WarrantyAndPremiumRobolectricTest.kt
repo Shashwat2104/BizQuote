@@ -406,8 +406,9 @@ class WarrantyAndPremiumRobolectricTest {
         composeRule.onNodeWithTag("warranty_select_product_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("warranty_pick_product_p1").performClick()
 
-        // Choose Custom duration (4 years)
-        composeRule.onNodeWithTag("warranty_duration_chip_custom").performScrollTo().performClick()
+        // Choose Custom duration (4 years) via selectable duration dropdown
+        composeRule.onNodeWithTag("warranty_duration_dropdown").performScrollTo().performClick()
+        composeRule.onNodeWithTag("warranty_duration_option_custom").performScrollTo().performClick()
         composeRule.onNodeWithTag("warranty_custom_years_input").performScrollTo().performTextClearance()
         composeRule.onNodeWithTag("warranty_custom_years_input").performTextInput("4")
 

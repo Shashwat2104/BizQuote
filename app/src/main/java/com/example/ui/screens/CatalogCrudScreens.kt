@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -72,6 +74,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -605,6 +608,7 @@ fun CustomerEditorDialog(
 // ============================================================================
 // CRUD PRODUCTS & SERVICES DIRECTORY SCREEN
 // ============================================================================
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductsCrudScreen(
     productsState: UiState<List<Product>>,
@@ -623,274 +627,299 @@ fun ProductsCrudScreen(
     var productPendingDelete by remember { mutableStateOf<Product?>(null) }
 
     val productsList = (productsState as? UiState.Success)?.data ?: emptyList()
+    val fontScale = LocalDensity.current.fontScale
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .testTag("products_screen_root")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                    Text(
-                        text = "Products & Services",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "${productsList.size} catalog ${if (productsList.size == 1) "item" else "items"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        val isUltraNarrow = maxWidth < 340.dp || fontScale >= 1.25f
+        val isWideLayout = maxWidth >= 600.dp
+        val horizontalPad = when {
+            maxWidth < 360.dp -> 12.dp
+            isWideLayout -> 24.dp
+            else -> 16.dp
+        }
+        val headerPad = when {
+            maxWidth < 360.dp -> 14.dp
+            isWideLayout -> 24.dp
+            else -> 20.dp
+        }
 
-                Surface(
-                    onClick = {
-                        editingProduct = Product(unit = "sq/ft")
-                        showDialog = true
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("add_product_fab")
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Responsive Header Bar
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = "+ Add New",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                    val headerModifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 1040.dp)
+                        .padding(horizontal = headerPad, vertical = 14.dp)
+
+                    if (isUltraNarrow) {
+                        Column(
+                            modifier = headerModifier,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "Products & Services",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${productsList.size} catalog ${if (productsList.size == 1) "item" else "items"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    editingProduct = Product(unit = "sq/ft")
+                                    showDialog = true
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("add_product_fab")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "+ Add New",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = headerModifier,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Products & Services",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${productsList.size} catalog ${if (productsList.size == 1) "item" else "items"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Surface(
+                                onClick = {
+                                    editingProduct = Product(unit = "sq/ft")
+                                    showDialog = true
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("add_product_fab")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "+ Add New",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 1040.dp)
+                        .padding(horizontal = horizontalPad)
+                ) {
+                    Spacer(Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = {
-                    Text(
-                        "Search products, unit (sq/ft, kg, hrs), or SKU...",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotBlank()) {
-                        IconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("clear_products_search_button")
-                        ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text(
+                                text = "Search products, unit (sq/ft, kg, hrs), or SKU...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        leadingIcon = {
                             Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Clear search",
+                                Icons.Default.Search,
+                                contentDescription = "Search",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = bizQuoteOutlinedTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("search_products_input")
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            when (productsState) {
-                is UiState.Loading -> {
-                    SkeletonCardList(
-                        count = 4,
-                        testTagValue = "products_loading_skeleton"
-                    )
-                }
-                is UiState.Error -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        ActionableErrorCard(
-                            errorMessage = productsState.message,
-                            onRetry = onRetrySync
-                        )
-                    }
-                }
-                is UiState.Success -> {
-                    val filtered = remember(productsState.data, searchQuery) {
-                        productsState.data.filter {
-                            searchQuery.isBlank() ||
-                                it.name.contains(searchQuery, ignoreCase = true) ||
-                                it.description.contains(searchQuery, ignoreCase = true) ||
-                                it.unit.contains(searchQuery, ignoreCase = true) ||
-                                it.sku.contains(searchQuery, ignoreCase = true)
-                        }
-                    }
-
-                    if (filtered.isEmpty()) {
-                        if (productsState.data.isNotEmpty() && searchQuery.isNotBlank()) {
-                            EmptyCatalogCard(
-                                title = "No Matching Products",
-                                subtitle = "No products or services matched \"$searchQuery\".",
-                                actionText = "Clear Search",
-                                actionTestTag = "clear_products_empty_search_button",
-                                onAction = { searchQuery = "" }
-                            )
-                        } else {
-                            EmptyCatalogCard(
-                                title = "No Products in Catalog",
-                                subtitle = "Add your products or services (sq/ft, kg, hrs, pcs) with default rates to select them when building quotations.",
-                                actionText = "Load Sample Products",
-                                onAction = onSeedSampleData
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(filtered, key = { it.id }) { product ->
-                                Surface(
-                                    onClick = {
-                                        editingProduct = product
-                                        showDialog = true
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotBlank()) {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("product_card_${product.id}")
+                                        .size(48.dp)
+                                        .testTag("clear_products_search_button")
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(end = 12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = product.name,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                if (product.sku.isNotBlank()) {
-                                                    Surface(
-                                                        color = MaterialTheme.colorScheme.surfaceVariant,
-                                                        shape = RoundedCornerShape(6.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = product.sku,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            val descPart = product.description.takeIf { it.isNotBlank() }
-                                                ?: "GST ${PdfAndWhatsAppHelper.formatNumber(product.taxPercent)}%"
-                                            Text(
-                                                text = "per ${product.unit} · $descPart",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Clear search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = bizQuoteOutlinedTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("search_products_input")
+                    )
 
-                                        Column(
-                                            horizontalAlignment = Alignment.End,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = PdfAndWhatsAppHelper.formatCurrency(product.rate, currencySymbol),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Surface(
-                                                    onClick = {
-                                                        editingProduct = product
-                                                        showDialog = true
-                                                    },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                                    modifier = Modifier.heightIn(min = 48.dp)
-                                                ) {
-                                                    Box(
-                                                        contentAlignment = Alignment.Center,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = "Edit",
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                    }
+                    Spacer(Modifier.height(12.dp))
+
+                    when (productsState) {
+                        is UiState.Loading -> {
+                            SkeletonCardList(
+                                count = 4,
+                                testTagValue = "products_loading_skeleton"
+                            )
+                        }
+                        is UiState.Error -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                ActionableErrorCard(
+                                    errorMessage = productsState.message,
+                                    onRetry = onRetrySync
+                                )
+                            }
+                        }
+                        is UiState.Success -> {
+                            val filtered = remember(productsState.data, searchQuery) {
+                                productsState.data.filter {
+                                    searchQuery.isBlank() ||
+                                        it.name.contains(searchQuery, ignoreCase = true) ||
+                                        it.description.contains(searchQuery, ignoreCase = true) ||
+                                        it.unit.contains(searchQuery, ignoreCase = true) ||
+                                        it.sku.contains(searchQuery, ignoreCase = true)
+                                }
+                            }
+
+                            if (filtered.isEmpty()) {
+                                if (productsState.data.isNotEmpty() && searchQuery.isNotBlank()) {
+                                    EmptyCatalogCard(
+                                        title = "No Matching Products",
+                                        subtitle = "No products or services matched \"$searchQuery\".",
+                                        actionText = "Clear Search",
+                                        actionTestTag = "clear_products_empty_search_button",
+                                        onAction = { searchQuery = "" }
+                                    )
+                                } else {
+                                    EmptyCatalogCard(
+                                        title = "No Products in Catalog",
+                                        subtitle = "Add your products or services (sq/ft, kg, hrs, pcs) with default rates to select them when building quotations.",
+                                        actionText = "Load Sample Products",
+                                        onAction = onSeedSampleData
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    contentPadding = PaddingValues(bottom = 96.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("products_catalog_list")
+                                ) {
+                                    if (isWideLayout) {
+                                        val rows = filtered.chunked(2)
+                                        items(
+                                            items = rows,
+                                            key = { pair -> pair.joinToString("_") { it.id } }
+                                        ) { rowProducts ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = Alignment.Top
+                                            ) {
+                                                rowProducts.forEach { product ->
+                                                    ProductCatalogCard(
+                                                        product = product,
+                                                        currencySymbol = currencySymbol,
+                                                        compactPriceStack = fontScale >= 1.3f,
+                                                        onEdit = {
+                                                            editingProduct = product
+                                                            showDialog = true
+                                                        },
+                                                        onDelete = { productPendingDelete = product },
+                                                        modifier = Modifier.weight(1f)
+                                                    )
                                                 }
-                                                Surface(
-                                                    onClick = { productPendingDelete = product },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = MaterialTheme.colorScheme.errorContainer,
-                                                    modifier = Modifier
-                                                        .heightIn(min = 48.dp)
-                                                        .testTag("delete_product_button_${product.id}")
-                                                ) {
-                                                    Box(
-                                                        contentAlignment = Alignment.Center,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = "Del",
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = MaterialTheme.colorScheme.onErrorContainer
-                                                        )
-                                                    }
+                                                if (rowProducts.size == 1) {
+                                                    Spacer(modifier = Modifier.weight(1f))
                                                 }
                                             }
+                                        }
+                                    } else {
+                                        items(filtered, key = { it.id }) { product ->
+                                            ProductCatalogCard(
+                                                product = product,
+                                                currencySymbol = currencySymbol,
+                                                compactPriceStack = isUltraNarrow,
+                                                onEdit = {
+                                                    editingProduct = product
+                                                    showDialog = true
+                                                },
+                                                onDelete = { productPendingDelete = product },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
                                         }
                                     }
                                 }
@@ -928,6 +957,218 @@ fun ProductsCrudScreen(
             },
             onDismiss = { productPendingDelete = null }
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProductCatalogCard(
+    product: Product,
+    currencySymbol: String,
+    compactPriceStack: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val formattedPrice = PdfAndWhatsAppHelper.formatCurrency(product.rate, currencySymbol)
+    val unitLabel = product.unit.ifBlank { "pcs" }
+    val gstLabel = "GST ${PdfAndWhatsAppHelper.formatNumber(product.taxPercent)}%"
+
+    Surface(
+        onClick = onEdit,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.testTag("product_card_${product.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Top Block: Title + Price (stacks cleanly on ultra-narrow viewports or large font scales)
+            if (compactPriceStack) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = product.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("product_title_${product.id}")
+                    )
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = formattedPrice,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.testTag("product_price_${product.id}")
+                        )
+                        Text(
+                            text = "/ $unitLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = product.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("product_title_${product.id}")
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = formattedPrice,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.testTag("product_price_${product.id}")
+                        )
+                        Text(
+                            text = "per $unitLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            // Metadata Badges (always shows GST + optional SKU, wraps gracefully without clipping)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = gstLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                if (product.sku.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = "SKU: ${product.sku}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            // Optional Description
+            if (product.description.isNotBlank()) {
+                Text(
+                    text = product.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            // Action Row: Consistently aligned >= 48dp buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onEdit,
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("edit_product_button_${product.id}")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "Edit",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onDelete,
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("delete_product_button_${product.id}")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "Del",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1020,10 +1261,12 @@ fun ProductEditorDialog(
             }
         }
     ) {
+        val dialogFontScale = LocalDensity.current.fontScale
+
         OutlinedTextField(
             value = name,
             onValueChange = { name = it; revalidateIfAttempted() },
-            label = { Text("Product / Service Name *") },
+            label = { Text("Product / Service Name *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("name"),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -1035,7 +1278,7 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = description,
             onValueChange = { description = it; revalidateIfAttempted() },
-            label = { Text("Description / Specifications") },
+            label = { Text("Description / Specifications", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("description"),
             maxLines = 3,
             shape = RoundedCornerShape(12.dp),
@@ -1044,44 +1287,84 @@ fun ProductEditorDialog(
         )
         FieldErrorText(fieldErrors["description"])
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
-                value = rateText,
-                onValueChange = { rateText = it; revalidateIfAttempted() },
-                label = { Text("Default Rate ($currencySymbol) *") },
-                isError = fieldErrors.containsKey("rate"),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = fieldColors,
-                modifier = Modifier.weight(1f).testTag("product_rate_input")
-            )
-            OutlinedTextField(
-                value = taxText,
-                onValueChange = { taxText = it; revalidateIfAttempted() },
-                label = { Text("GST / Tax %") },
-                isError = fieldErrors.containsKey("taxPercent"),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = fieldColors,
-                modifier = Modifier.weight(0.8f).testTag("product_tax_input")
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackRateTax = maxWidth < 320.dp || dialogFontScale >= 1.2f
+            if (stackRateTax) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = rateText,
+                        onValueChange = { rateText = it; revalidateIfAttempted() },
+                        label = { Text("Default Rate ($currencySymbol) *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        isError = fieldErrors.containsKey("rate"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth().testTag("product_rate_input")
+                    )
+                    OutlinedTextField(
+                        value = taxText,
+                        onValueChange = { taxText = it; revalidateIfAttempted() },
+                        label = { Text("GST / Tax %", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        isError = fieldErrors.containsKey("taxPercent"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth().testTag("product_tax_input")
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = rateText,
+                        onValueChange = { rateText = it; revalidateIfAttempted() },
+                        label = { Text("Default Rate ($currencySymbol) *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        isError = fieldErrors.containsKey("rate"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.weight(1f).testTag("product_rate_input")
+                    )
+                    OutlinedTextField(
+                        value = taxText,
+                        onValueChange = { taxText = it; revalidateIfAttempted() },
+                        label = { Text("GST / Tax %", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        isError = fieldErrors.containsKey("taxPercent"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.weight(0.85f).testTag("product_tax_input")
+                    )
+                }
+            }
         }
         FieldErrorText(fieldErrors["rate"], testTagValue = "product_rate_error")
         FieldErrorText(fieldErrors["taxPercent"], testTagValue = "product_tax_error")
 
         Text(
-            "Product Type / Unit of Measure (Tap or type custom)",
+            text = "Product Type / Unit of Measure (Tap or type custom)",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             commonUnits.forEach { presetUnit ->
                 FilterChip(
                     selected = unit.equals(presetUnit, ignoreCase = true),
                     onClick = { unit = presetUnit; revalidateIfAttempted() },
-                    label = { Text(presetUnit) },
+                    label = { Text(presetUnit, maxLines = 1, softWrap = false) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
@@ -1090,7 +1373,8 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = unit,
             onValueChange = { unit = it; revalidateIfAttempted() },
-            label = { Text("Selected / Custom Unit (e.g. sq/ft, kg, hrs, pcs) *") },
+            label = { Text("Selected / Custom Unit *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text("e.g. sq/ft, kg, hrs, pcs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("unit"),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -1102,7 +1386,7 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = sku,
             onValueChange = { sku = it; revalidateIfAttempted() },
-            label = { Text("SKU / Item Code (Optional)") },
+            label = { Text("SKU / Item Code (Optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("sku"),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),

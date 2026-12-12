@@ -117,6 +117,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import com.example.ui.components.QuotationCustomerPickerDialog
 import com.example.data.CurrencyConfig
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -2277,16 +2278,33 @@ fun QuotationBuilderScreen(
 
     // Step 1: Select Customer
     var selectedCustomer by remember(builderKey) { mutableStateOf<Customer?>(initialCustomerSnapshot) }
-    var customerDropdownExpanded by remember { mutableStateOf(false) }
+    var appliedPreselectedCustomerId by remember(builderKey) { mutableStateOf<String?>(null) }
+    var showCustomerPickerDialog by remember { mutableStateOf(false) }
     var showAddCustomerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(customers, preselectedCustomerId) {
-        if (!preselectedCustomerId.isNullOrBlank()) {
-            customers.firstOrNull { it.id == preselectedCustomerId }?.let {
-                if (selectedCustomer?.id != it.id) selectedCustomer = it
+        if (!preselectedCustomerId.isNullOrBlank() && appliedPreselectedCustomerId != preselectedCustomerId) {
+            customers.firstOrNull { it.id == preselectedCustomerId }?.let { matched ->
+                selectedCustomer = matched
+                appliedPreselectedCustomerId = preselectedCustomerId
             }
         } else if (selectedCustomer == null && customers.isNotEmpty()) {
             selectedCustomer = customers.first()
+        } else {
+            val current = selectedCustomer
+            if (current != null && customers.isNotEmpty()) {
+                val refreshed = if (current.id.isNotBlank()) {
+                    customers.firstOrNull { it.id == current.id }
+                } else {
+                    customers.firstOrNull {
+                        it.name.equals(current.name, ignoreCase = true) &&
+                            it.phone.equals(current.phone, ignoreCase = true)
+                    }
+                }
+                if (refreshed != null && refreshed != current) {
+                    selectedCustomer = refreshed
+                }
+            }
         }
     }
 
@@ -2664,85 +2682,103 @@ fun QuotationBuilderScreen(
                         }
                     }
 
-                    ExposedDropdownMenuBox(
-                        expanded = customerDropdownExpanded,
-                        onExpandedChange = { customerDropdownExpanded = !customerDropdownExpanded }
+                    // Mobile-safe single-tap customer selector opening searchable picker dialog
+                    Surface(
+                        onClick = { showCustomerPickerDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (quoteErrors.containsKey("customer")) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.outline
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("select_customer_dropdown")
                     ) {
-                        // Artboard 04 Styled Customer Box
-                        Surface(
-                            onClick = { customerDropdownExpanded = !customerDropdownExpanded },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .testTag("select_customer_dropdown")
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = selectedCustomer?.name ?: "Tap to choose a customer...",
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    val subLine = selectedCustomer?.let { c ->
-                                        listOfNotNull(
-                                            c.companyName.takeIf { it.isNotBlank() },
-                                            c.phone.takeIf { it.isNotBlank() }
-                                        ).joinToString(" · ").ifBlank { "Contact details optional" }
-                                    } ?: "Select or add a customer"
-                                    Text(
-                                        text = subLine,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Text(
+                                    text = selectedCustomer?.name?.ifBlank { null }
+                                        ?: "Tap to choose a customer...",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val subLine = selectedCustomer?.let { c ->
+                                    listOfNotNull(
+                                        c.companyName.takeIf { it.isNotBlank() },
+                                        c.phone.takeIf { it.isNotBlank() },
+                                        c.email.takeIf { it.isNotBlank() }
+                                    ).joinToString(" · ").ifBlank { "Tap to change customer" }
+                                } ?: if (customers.isEmpty()) {
+                                    "No customers yet — tap to add one"
+                                } else {
+                                    "Select from ${customers.size} customers"
                                 }
                                 Text(
-                                    text = "▾",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = subLine,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            if (customers.size > 1) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Text(
+                                        text = "${customers.size}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "▾",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+                    }
 
-                        ExposedDropdownMenu(
-                            expanded = customerDropdownExpanded,
-                            onDismissRequest = { customerDropdownExpanded = false }
-                        ) {
-                            customers.forEach { cust ->
-                                val subInfo = listOfNotNull(
-                                    cust.companyName.takeIf { it.isNotBlank() },
-                                    cust.phone.takeIf { it.isNotBlank() },
-                                    cust.email.takeIf { it.isNotBlank() }
-                                ).joinToString(" · ")
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(cust.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                            if (subInfo.isNotBlank()) {
-                                                Text(subInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedCustomer = cust
-                                        quoteErrors = quoteErrors - "customer"
-                                        customerDropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                    if (showCustomerPickerDialog) {
+                        QuotationCustomerPickerDialog(
+                            customers = customers,
+                            selectedCustomer = selectedCustomer,
+                            onSelectCustomer = { cust ->
+                                selectedCustomer = cust
+                                quoteErrors = quoteErrors - "customer"
+                                showCustomerPickerDialog = false
+                            },
+                            onAddNewCustomer = {
+                                showAddCustomerDialog = true
+                            },
+                            onDismiss = { showCustomerPickerDialog = false }
+                        )
                     }
 
                     FieldErrorText(quoteErrors["customer"], testTagValue = "quote_customer_error")
