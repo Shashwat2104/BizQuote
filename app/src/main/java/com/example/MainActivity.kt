@@ -123,6 +123,7 @@ import com.example.util.RazorpaySdkCallback
 import kotlinx.coroutines.launch
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -191,12 +192,29 @@ private fun ensureFirebaseInitialized(context: Context): Boolean {
     val appContext = context.applicationContext ?: context
     return runCatching {
         if (FirebaseApp.getApps(appContext).isEmpty()) {
-            FirebaseApp.initializeApp(appContext)
+            val emulatorHost = BuildConfig.FIREBASE_EMULATOR_HOST
+            if (BuildConfig.DEBUG && emulatorHost.isNotBlank()) {
+                connectToLocalFirebaseEmulators(appContext, emulatorHost)
+            } else {
+                FirebaseApp.initializeApp(appContext)
+            }
         }
         FirebaseApp.getApps(appContext).isNotEmpty()
     }.onFailure { err ->
         Log.w("BizQuoteStartup", "Firebase initialization deferred or unavailable: ${err.message}", err)
     }.getOrDefault(false)
+}
+
+// Debug builds for AI agent testing only (testing/agent-testers): the Firebase Local Emulator Suite runs on
+// the CI runner, so tests touch no production data. The project id must match the emulators' project.
+private fun connectToLocalFirebaseEmulators(context: Context, host: String) {
+    val options = FirebaseOptions.Builder(requireNotNull(FirebaseOptions.fromResource(context)))
+        .setProjectId("demo-bizquote")
+        .build()
+    FirebaseApp.initializeApp(context, options)
+    FirebaseAuth.getInstance().useEmulator(host, 9099)
+    FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id)).useEmulator(host, 8085)
+    Log.i("BizQuoteStartup", "Using the Firebase Local Emulator Suite at $host")
 }
 
 internal class SessionViewModelStoreOwner(

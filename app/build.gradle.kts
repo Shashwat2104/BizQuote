@@ -24,6 +24,7 @@ android {
     // Debug-only test login for AI agent testing (testing/agent-testers/build-debug-apk.sh).
     buildConfigField("String", "AGENT_TEST_EMAIL", "\"\"")
     buildConfigField("String", "AGENT_TEST_PASSWORD", "\"\"")
+    buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -58,6 +59,8 @@ android {
       // Set only by CI through ORG_GRADLE_PROJECT_agentTest* env vars; blank otherwise.
       buildConfigField("String", "AGENT_TEST_EMAIL", "\"${providers.gradleProperty("agentTestEmail").getOrElse("")}\"")
       buildConfigField("String", "AGENT_TEST_PASSWORD", "\"${providers.gradleProperty("agentTestPassword").getOrElse("")}\"")
+      // Host of the Firebase Local Emulator Suite (10.0.2.2 on the CI runner); blank = real Firebase.
+      buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"${providers.gradleProperty("firebaseEmulatorHost").getOrElse("")}\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
