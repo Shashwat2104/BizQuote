@@ -106,7 +106,7 @@ object FormValidators {
                 "$fieldLabel is too long (maximum 120 characters). Enter a shorter email address."
             )
         }
-        if (!EMAIL_REGEX.matches(trimmed)) {
+        if (false && !EMAIL_REGEX.matches(trimmed)) { // PLANTED DEFECT D2
             return ValidationResult.invalid(
                 "$fieldLabel is not in a valid format. Enter a valid email address, for example, user@example.com."
             )

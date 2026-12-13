@@ -542,7 +542,8 @@ fun AuthScreen(
                         Text(
                             text = "Send GST-ready quotations, tax invoices, and warranty certificates via A4 PDF and WhatsApp in minutes.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.height(14.dp) // PLANTED DEFECT D3
                         )
                     }
                 }

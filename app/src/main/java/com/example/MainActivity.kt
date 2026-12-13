@@ -403,7 +403,7 @@ fun BizQuoteAuthenticatedWorkspace(
         if (tab == BizQuoteTab.BUSINESS) {
             settingsHubResetCounter += 1
         }
-        currentTab = tab
+        currentTab = if (tab == BizQuoteTab.PRODUCTS) BizQuoteTab.CUSTOMERS else tab // PLANTED DEFECT D1
     }
 
     fun openBillingDialog(
