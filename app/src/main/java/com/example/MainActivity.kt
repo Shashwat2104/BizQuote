@@ -191,13 +191,11 @@ private enum class BizQuoteTab(
 private fun ensureFirebaseInitialized(context: Context): Boolean {
     val appContext = context.applicationContext ?: context
     return runCatching {
-        if (FirebaseApp.getApps(appContext).isEmpty()) {
-            val emulatorHost = BuildConfig.FIREBASE_EMULATOR_HOST
-            if (BuildConfig.DEBUG && emulatorHost.isNotBlank()) {
-                connectToLocalFirebaseEmulators(appContext, emulatorHost)
-            } else {
-                FirebaseApp.initializeApp(appContext)
-            }
+        val emulatorHost = BuildConfig.FIREBASE_EMULATOR_HOST
+        if (BuildConfig.DEBUG && emulatorHost.isNotBlank()) {
+            connectToLocalFirebaseEmulators(appContext, emulatorHost)
+        } else if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
         }
         FirebaseApp.getApps(appContext).isNotEmpty()
     }.onFailure { err ->
@@ -208,6 +206,11 @@ private fun ensureFirebaseInitialized(context: Context): Boolean {
 // Debug builds for AI agent testing only (testing/agent-testers): the Firebase Local Emulator Suite runs on
 // the CI runner, so tests touch no production data. The project id must match the emulators' project.
 private fun connectToLocalFirebaseEmulators(context: Context, host: String) {
+    val existing = FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+    if (existing?.options?.projectId == "demo-bizquote") return
+    // FirebaseInitProvider already started the default app for the real project at process start:
+    // replace it before anything uses it, or sign-in would go to production.
+    existing?.delete()
     val options = FirebaseOptions.Builder(requireNotNull(FirebaseOptions.fromResource(context)))
         .setProjectId("demo-bizquote")
         .build()
