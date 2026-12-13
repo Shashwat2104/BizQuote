@@ -29,12 +29,13 @@ for item in shlex.split(sys.stdin.read()):
     key, sep, value = item.partition("=")
     if not sep or key not in allowed:
         sys.exit("BUILD_ARGS secret: unexpected entry (expected KEY=VALUE with KEY in %s)" % sorted(allowed))
-    if "\n" in value or "\r" in value:
-        sys.exit("BUILD_ARGS secret: newline in the value of " + key)
+    # The Secrets plugin pastes values into BuildConfig.java: quote them here, refuse what would break the literal
+    if any(c in value for c in "\n\r\"\\"):
+        sys.exit("BUILD_ARGS secret: newline, quote or backslash in the value of " + key)
     pairs[key] = value
 with open(".env", "w") as f:
     for key, value in pairs.items():
-        f.write("%s=%s\n" % (key, value))
+        f.write('%s="%s"\n' % (key, value))
 print(".env written with: " + ", ".join(sorted(pairs)))
 '
 else
