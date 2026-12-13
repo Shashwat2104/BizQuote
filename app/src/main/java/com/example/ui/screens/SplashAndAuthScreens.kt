@@ -47,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +77,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
+import com.example.BuildConfig
 import com.example.R
 import com.example.util.AppErrorHandler
 import com.example.util.ProductAnalytics
@@ -640,6 +642,38 @@ fun AuthScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+
+                // Debug builds for AI agent testing only (testing/agent-testers): the CI emulator has no
+                // Google account. Credentials are injected at build time; release builds get blanks.
+                if (BuildConfig.DEBUG && BuildConfig.AGENT_TEST_EMAIL.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            errorMessage = null
+                            isLoading = true
+                            scope.launch {
+                                try {
+                                    Firebase.auth.signInWithEmailAndPassword(
+                                        BuildConfig.AGENT_TEST_EMAIL,
+                                        BuildConfig.AGENT_TEST_PASSWORD
+                                    ).await()
+                                    isLoading = false
+                                    onAuthSuccess(Firebase.auth.currentUser?.email.orEmpty())
+                                } catch (e: Exception) {
+                                    isLoading = false
+                                    errorMessage = AppErrorHandler.mapException(e, "sign in as the test user").userSummary
+                                }
+                            }
+                        },
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("agent_test_sign_in_button")
+                    ) {
+                        Text(text = "Sign in as test user (debug build)")
                     }
                 }
             }
