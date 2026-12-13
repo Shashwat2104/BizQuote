@@ -23,9 +23,12 @@ and prints it in the run log.
 1. `debug.keystore` (gitignored). Made by `testing/agent-testers/build-debug-apk.sh`.
 2. `app/google-services.json` (not tracked). Without it the Kotlin compile fails on `R.string.default_web_client_id`
    (`ui/screens/SplashAndAuthScreens.kt`). Copied from `public/assets/aistudio/google-services__1__0e81bc1a.json`.
-3. `.env` for the Secrets Gradle plugin. Without it `.env.example` placeholders apply, and every new quote,
-   new warranty and payment fails with "Deploy the BizQuote payment backend and set PAYMENT_API_BASE_URL..."
-   (`util/RazorpayPaymentClient.kt:1143-1151`).
+3. `.env` for the Secrets Gradle plugin, for `PAYMENT_API_BASE_URL` and `RAZORPAY_KEY_ID`. Without it the
+   `.env.example` placeholders apply, and every new quote, new warranty and payment fails with "Deploy the BizQuote
+   payment backend and set PAYMENT_API_BASE_URL..." (`util/RazorpayPaymentClient.kt:1143-1151`).
+4. The test login: Gradle properties `agentTestEmail` / `agentTestPassword`, read only by the debug build type
+   (`app/build.gradle.kts`). The build script passes them as `ORG_GRADLE_PROJECT_*` env vars from the `BUILD_ARGS`
+   secret. They cannot go through the Secrets plugin: it leaves an empty value unquoted, which breaks `BuildConfig.java`.
 
 ## Startup and sign-in
 
@@ -91,6 +94,11 @@ traces find controls by visible text and contentDescription.
   All personas share one test account, so the brief allows one new quote per agent.
 - All test data goes to the production Firebase project `gen-lang-client-0178866984` (owner's decision),
   under the test account's uid only.
+
+## Confirmed on a device
+
+- F1: on persona `anna` (Nexus 5, Android 11, font 1.3) the sign-in button is below the fold; the first screen
+  shows no control (run 49094087672 of the testers repo, `map-01/01.png`).
 
 ## Candidate defects found while reading the code (to confirm on a device)
 

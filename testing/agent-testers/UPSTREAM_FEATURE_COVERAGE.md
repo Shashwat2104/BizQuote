@@ -3,86 +3,117 @@
 - Upstream: <https://github.com/pierridotite/mobile-agent-testers>, audited at commit `c402b90` (2026-12-11).
 - Pinned by upstream: Explore-Compile-Replay (ECR) `f89aa1343119a0b95d95a9342e558b2d6db847ec`, Maestro 2.12.1,
   `reactivecircus/android-emulator-runner@v2`, Java Temurin 17, Playwright 1.58.0. Claude Code is installed from npm, unpinned.
-- App under test: BizQuote, native Kotlin + Compose, package `com.aistudio.bizquote.qtxrkp` (`app/build.gradle.kts:16`).
-- Testers repo (upstream template copy): `shashwat2104/bizquote-agent-testers` (public).
+- App under test: BizQuote, native Kotlin + Compose, package `com.aistudio.bizquote.qtxrkp`.
+- Testers repo (template copy, upstream scripts unchanged): <https://github.com/Shashwat2104/bizquote-agent-testers>.
+- Last updated: 2026-12-13.
 
 Status values: `NOT_STARTED`, `IN_PROGRESS`, `IMPLEMENTED`, `TESTED`, `FIXED`, `PASS`, `BLOCKED`, `NOT_APPLICABLE`.
-A row is `PASS` only with execution evidence in the Evidence column. Configuration alone is never `PASS`.
+A row is `PASS` only with execution evidence. Configuration alone is never `PASS`.
 
 ## How the integration is built
 
 ```
-BizQuote repo (this repo)                      Testers repo (upstream template, unmodified scripts)
-  app/ ... debug-only test login  <-- checkout --  .github/workflows/agent-testers.yml
-  testing/agent-testers/build-debug-apk.sh <------   android_build input
-  testing/agent-testers/*.md (docs)                briefs/bizquote.md, traces/bizquote/<persona>/
-                                                   results_public.pem (key on the engineer's PC)
+BizQuote repo (this repo)                       Testers repo (upstream template, scripts unchanged)
+  app/: debug-only test login         <-- checkout --  .github/workflows/agent-testers.yml
+  testing/agent-testers/build-debug-apk.sh  <-------   android_build input
+  testing/agent-testers/*.md (docs)                    briefs/bizquote.md, traces/bizquote/map.json
+                                                       results_public.pem (private key on the engineer's PC)
 ```
 
 Upstream assumes its own repo root (`scripts/...`, `results/...`) and runs on GitHub Actions. Copying it into
-BizQuote would mean changing upstream paths. So the testers repo is a plain copy of the template, and
-BizQuote is checked out with `source_repo=shashwat2104/BizQuote`.
+BizQuote would mean changing upstream paths. So the testers repo is a plain copy of the template, and the
+workflow checks BizQuote out with `source_repo=Shashwat2104/BizQuote`.
+
+## Runs used as evidence
+
+All runs are in the testers repo, `https://github.com/Shashwat2104/bizquote-agent-testers/actions/runs/<id>`.
+
+| Run id | What | Result |
+|---|---|---|
+| 49092930815, 49092971011, 49093235647 | Upstream unit tests (`tests.yml`) on Ubuntu, Python 3.9 + 3.13, compileall, shellcheck | success |
+| 49093253081 | Replay check (ECR + Maestro on the demo app, no model) | success |
+| 49093257088 | Map check (robot on the demo app, no model) | success |
+| 49093260880 | BizQuote, `map=robot`, `replay_path=true` | build failed: blank `BuildConfig` field (fix 3) |
+| 49093796068 | Same, after a first fix attempt | build failed: same cause, first fix was wrong (fix 3) |
+| 49094087672 | Same, after fix 3 | success: build, install, launch, robot map, encrypted results |
+| 49094830696 | BizQuote, `map=changes`, `record_video=true` | success: `changes: 0 new screens, 0 changed, 1 unchanged, 0 not reached` |
+
+Run 49094087672 in detail:
+- Built `Shashwat2104/BizQuote` `feat/issue-3-agent-testers` at `ec8398d`, APK SHA-256 `201e3e9d939a874c4f6295ad9debaf2c372975cca55...` (run summary).
+- Emulator: persona `anna`, Nexus 5 profile, API 30. `adb install`: `Performing Streamed Install` / `Success`.
+- Package check: all 21 nodes of the captured screen tree have `package="com.aistudio.bizquote.qtxrkp"`.
+- Screenshot `map-01/01.png` (540×960, half of 1080×1920) shows the sign-in screen.
+- Results decrypted locally with `bash scripts/collect.sh 49094087672` (private key `~/.mobile-agent-testers/`).
 
 ## Matrix
 
-| # | Feature | Purpose | Source | Config / deps | How to run | Expected output | Applies? | Status | Evidence / reason |
-|---|---|---|---|---|---|---|---|---|---|
-| 1 | One-time setup | Key pair, `ARTIFACT_PASSPHRASE`, Claude token secret, commit public key | `setup.sh`, `setup.ps1` | `gh` logged in, `openssl`, Claude token | `.\setup.ps1` in the testers clone | Secrets set, `results_public.pem` committed | Yes | BLOCKED | Needs `gh auth login` and a Claude token typed by the owner |
-| 2 | Plan job / persona matrix | Turn persona ids into a job matrix, refuse the template key | `scripts/matrix.py`, `plan` job | `personas.json` | Every workflow run | Matrix JSON in the job output | Yes | NOT_STARTED | Runs in the first workflow run |
-| 3 | Android build, custom command | Build the debug APK | `scripts/build/android.sh` + `testing/agent-testers/build-debug-apk.sh` | `android_build`, `apk_path`, `BUILD_ARGS` secret | `-f android_build="bash testing/agent-testers/build-debug-apk.sh" -f apk_path=app/build/outputs/apk/debug/app-debug.apk` | `app.apk`, its SHA-256 in the run summary | Yes | IMPLEMENTED | The automatic native build fails on BizQuote: no `debug.keystore`, no `google-services.json` (see Fixes) |
-| 4 | Framework auto-detection | Pick the build per framework | `scripts/build/detect.sh` | none | `framework=auto` | `native` for BizQuote | Partly | NOT_STARTED | Not used once a custom build is set; checked in the first run log |
-| 5 | Build arguments | Extra Gradle args from input and `BUILD_ARGS` secret | `scripts/build/args.sh` | `BUILD_ARGS` secret | Automatic build only | Arg count in the log | Replaced | NOT_APPLICABLE | Upstream ignores `build_args` with a custom build. The `BUILD_ARGS` secret is read by `build-debug-apk.sh` instead, same stdin-only handling |
-| 6 | Encrypted APK artifact | Pass the APK between jobs, encrypted | `agent-testers.yml` | `ARTIFACT_PASSPHRASE` | Every run | `app-android` artifact (3 days) | Yes | NOT_STARTED | |
-| 7 | Android emulator per persona | One emulator per persona, device profile, API level | `agent-testers.yml` `android` job | KVM on the runner | Every run | Emulator boots | Yes | NOT_STARTED | |
-| 8 | Persona device settings | Locale, font scale, dark theme, high contrast, network, geo | `scripts/android/run_agent.sh` | `personas.json` | Every run | Settings applied before launch | Yes | NOT_STARTED | |
-| 9 | Colour-blindness filter | Filter applied to screenshots | `scripts/color_filter.py` | Pillow | Persona `felipe` | Filtered PNGs | Yes | NOT_STARTED | |
-| 10 | Analytics host blocking | dnsmasq + iptables, run aborts if a host resolves | workflow + `run_agent.sh` | `block_hosts` | Every run | "blocked" check passes | Yes | NOT_STARTED | |
-| 11 | Headless Claude agent | Persona agent drives the phone | `run_agent.sh` | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` | Every run | `report.md`, `findings.json` | Yes | BLOCKED | Needs the model secret |
-| 12 | Screen capture tool | Screenshot + element list + a11y check + crash log | `scripts/android/screen.py` | adb, Pillow | Used by the agent | `NN.png`, `NN.xml` | Yes | NOT_STARTED | |
-| 13 | Typing tool | Replace field text | `scripts/android/type.py` | adb | Used by the agent | Typed text | Yes | NOT_STARTED | |
-| 14 | Accessibility check | Unnamed controls, touch targets under 48 dp | `scripts/a11y.py` | none | In every screen capture | `accessibility check` line | Yes | NOT_STARTED | |
-| 15 | Agent status classification | finished / max_turns / auth / credit ... | `scripts/agent_status.py` | none | After each agent and in `collect.sh` | Annotation on the run | Yes | NOT_STARTED | |
-| 16 | Explore brief (default) | New-user exploration | `AGENT_BRIEF.md` | none | `brief=AGENT_BRIEF.md` | Report per persona | Yes | NOT_STARTED | |
-| 17 | Feature brief | One BizQuote journey end to end | `briefs/bizquote.md` (testers repo) | none | `-f brief=briefs/bizquote.md` | Report per persona | Yes | IMPLEMENTED | Written; not run yet |
-| 18 | Improvement brief | Hesitations, scores, what to change first | `briefs/improve.md` | none | `-f brief=briefs/improve.md` | `improvements[]` in findings | Yes | NOT_STARTED | |
-| 19 | Reproduce a bug report | Yes / no / unclear per phone | `scripts/bug_report.sh`, `briefs/reproduce.md` | `gh` token (issues: read) | `-f bug_report="steps..."` | `reproduced` in findings | Yes | NOT_STARTED | |
-| 20 | Map brief (agent) | Find every screen | `briefs/map.md` | none | `-f brief=briefs/map.md` | `screens_found` | Yes | NOT_STARTED | |
-| 21 | Map robot | Crawl with no model | `scripts/android/crawl.py` | emulator | `-f map=robot` | `map-NN/`, `findings.json` | Yes | NOT_STARTED | The robot stops at sign-in unless it taps the test button |
-| 22 | Map robot + agent / + haiku | Agent only for blocked forms | `run_agent.sh`, `scripts/map_stats.py` | model secret | `-f map=robot+agent` | `map-stats.json` | Yes | NOT_STARTED | |
-| 23 | Map changes | What changed since the kept map | `scripts/map_diff.py` | `traces/bizquote/map.json` | `-f map=changes` | `changes.json`, `changes.md` | Yes | NOT_STARTED | Needs a kept map first (row 21) |
-| 24 | Video recording | Screen recording per phone | `run_agent.sh` | none | `-f record_video=true` | `video/rec_NN.mp4` | Yes | NOT_STARTED | |
-| 25 | Action log shim + trace | Note each tap with the element under the finger | `scripts/android/shim/adb`, `scripts/ecr_trace.py` | none | Every Android run | `actions.tsv`, `trace.json`, `trace.params.json` | Yes | NOT_STARTED | |
-| 26 | Replay after the agent | Replay the agent's path with no model | `scripts/ecr_replay.py`, ECR, Maestro | none | `-f replay_path=true` | `replay.json`, `replay:` line | Yes | NOT_STARTED | |
-| 27 | Replay kept traces N times | Regression set, last replay offline | `scripts/replay_set.py` | `traces/bizquote/<persona>/`, `REPLAY_PARAMS` secret | `-f replay_traces=traces/bizquote -f replay_times=N` | `replays-<persona>` artifact | Yes | NOT_STARTED | |
-| 28 | Agent repair of a broken step | Propose and verify one changed step | `scripts/repair.py`, `briefs/repair.md` | model secret | `-f repair=3` | `repairs-private.json` | Yes | NOT_STARTED | |
-| 29 | Goal check | Did the agent reach a kept trace's goal screen | `scripts/goal_check.py` | kept traces | Automatic after an exploration | `goal:` line | Yes | NOT_STARTED | |
-| 30 | Checks: known bug / fixed verdicts | A check on a trace step turns replay into `bug` / `fixed` | ECR + dashboard | dashboard | Add a check, then replay | `bug` before the fix, `fixed` after | Yes | NOT_STARTED | |
-| 31 | Results encryption | RSA-wrapped AES of `results/` | `scripts/encrypt_results.sh` | `results_public.pem` | Every job | `results-<persona>` artifact | Yes | NOT_STARTED | |
-| 32 | Collect + decrypt | Download, decrypt, summarize | `scripts/collect.sh` | `gh`, `openssl`, private key | `bash scripts/collect.sh <run id>` | `runs/<id>/SUMMARY.md` | Yes | BLOCKED | Needs `gh` login |
-| 33 | Summary report | Severity table, merged titles | `scripts/summarize.py` | none | Called by `collect.sh` | `SUMMARY.md` | Yes | TESTED | Ran offline on upstream demo data (Windows, Python 3.13): `SUMMARY.md` written |
-| 34 | Issue drafts | Draft GitHub issues from the summary | `scripts/draft_issues.py` | `gh` for `--create` | `python3 scripts/draft_issues.py runs/<id>` | Drafts (dry run) | Yes | NOT_STARTED | Dry run only: no issues opened without the owner's say |
-| 35 | Webhook notification | Top bugs to Slack / Discord | `scripts/notify.py` | `SUMMARY_WEBHOOK_URL` | Called by `collect.sh` | Message posted | Optional | BLOCKED | No webhook exists for this project |
-| 36 | Version comparison | A vs B table | `scripts/compare.py` | two runs | `python3 scripts/compare.py runs/A runs/B` | Markdown report | Yes | NOT_STARTED | Use for the known-defect branch vs the fixed branch |
-| 37 | Dashboard (map, lanes, heat map, comments, checks, device menu) | Local web map of every screen | `scripts/dashboard.py`, `dashboard/` | Python 3.9+ | `python3 scripts/dashboard.py runs/<id>` | Local page on 127.0.0.1 | Yes | TESTED | `--demo --export` ran offline on Windows and wrote the static site. Not yet on a BizQuote run |
-| 38 | Screen merges by Claude | Merge cards that show the same screen | `scripts/merge_screens.py` | local `claude` | `python3 scripts/merge_screens.py runs/<id>` | `sameAs` entries | Optional | NOT_STARTED | |
-| 39 | Keep APK | Pin an APK as a pre-release for identical replays | `.github/workflows/keep-apk.yml` | an existing tag, `contents: write` | `gh workflow run keep-apk.yml ...` | Release asset | Yes | NOT_STARTED | Makes the debug APK public. It contains the test account login: rotate that password afterwards or skip this feature |
-| 40 | Replay self-check | ECR + Maestro on the demo app | `.github/workflows/replay-check.yml` | none | `gh workflow run replay-check.yml` | Green job | Yes (framework check) | NOT_STARTED | |
-| 41 | Map self-check | Robot on the demo app | `.github/workflows/map-check.yml` | none | `gh workflow run map-check.yml` | Green job | Yes (framework check) | NOT_STARTED | |
-| 42 | Upstream unit tests | 305 offline tests, compileall, shellcheck | `.github/workflows/tests.yml`, `tests/` | Python 3.9 / 3.13 on Ubuntu | On push in the testers repo | Green job | Yes (framework check) | IN_PROGRESS | Windows: 247 pass, 48 fail, 7 errors, 3 skipped, all platform causes (Windows paths given to bash, stub binaries without shebang support, file locks). Ubuntu run pending in the testers repo |
-| 43 | Model choice / cheaper models | `model`, `llm_base_url` | `scripts/llm_env.sh` | `LLM_API_KEY` for other providers | `-f model=haiku` | Run with that model | Yes | NOT_STARTED | |
-| 44 | Demo pack / dashboard demo | Publish a run as a public demo | `scripts/demo_pack.py`, `dashboard_demo.py`, `demo-site.yml` | Pages | | Static site | No | NOT_APPLICABLE | Would publish BizQuote screens with test data publicly. Not needed to test the app |
-| 45 | iOS build + Simulator testers | iOS personas | `scripts/build/ios.sh`, `scripts/ios/*` | macOS runner | `ios_personas=...` | | No | NOT_APPLICABLE | BizQuote has no iOS app (Android only). Every run sets `ios_personas=none` |
-| 46 | Web testers | Personas in a phone browser | `scripts/web/*` | Playwright | `web_personas=...` | | No | NOT_APPLICABLE | The `public/` folder is a store-assets page, not a product web app |
-| 47 | GitLab CI | Same pipeline on GitLab | `.gitlab-ci.yml` | KVM runner | | | No | NOT_APPLICABLE | BizQuote is on GitHub |
-| 48 | Claude Code plugin + setup skill | Guided setup from Claude Code | `plugins/`, `skills/` | Claude Code | `/plugin install ...` | | Optional | NOT_APPLICABLE | Same steps done by hand and documented here; the skill adds no runtime feature |
-| 49 | Release workflow | Release notes from CHANGELOG | `.github/workflows/release.yml` | | | | No | NOT_APPLICABLE | Releases the framework itself, not the app |
+| # | Feature | Source | How it runs for BizQuote | Applies? | Status | Evidence / reason |
+|---|---|---|---|---|---|---|
+| 1 | One-time setup | `setup.sh`, `setup.ps1` | Key pair, `ARTIFACT_PASSPHRASE`, public key commit, Claude token | Yes | BLOCKED (partly done) | Key pair, `ARTIFACT_PASSPHRASE` and public key done with upstream's own commands (key SHA-256 `c38020ed...`, not the template key). The Claude token needs the owner's browser login (`claude setup-token`) |
+| 2 | Plan job / persona matrix / template-key guard | `scripts/matrix.py` | Every run | Yes | PASS | `plan` job success in all 4 BizQuote runs |
+| 3 | Android build, custom command | `scripts/build/android.sh` + `build-debug-apk.sh` | `android_build="bash testing/agent-testers/build-debug-apk.sh"`, `apk_path=app/build/outputs/apk/debug/app-debug.apk` | Yes | PASS (after fixes 1-3) | Run 49094087672 `build-android` success, APK SHA-256 in the summary |
+| 4 | Framework auto-detection | `scripts/build/detect.sh` | Not reached | No | NOT_APPLICABLE | With a custom build command upstream skips detection. The automatic native build cannot build BizQuote (fixes 1-2), so the custom command is required |
+| 5 | Build arguments | `scripts/build/args.sh` | Not reached | Replaced | NOT_APPLICABLE | Upstream ignores `build_args` with a custom build. `build-debug-apk.sh` reads the `BUILD_ARGS` secret itself, values only on stdin and in env, like upstream |
+| 6 | Encrypted APK artifact | workflow | Every run | Yes | PASS | `app-android` uploaded, decrypted in the `android` job, installed (`Success`) |
+| 7 | Emulator per persona | workflow `android` job | Every run | Yes | PASS | Nexus 5, API 30, booted; screenshot at its resolution |
+| 8 | Persona device settings (locale, font scale, theme, contrast, network, geo) | `run_agent.sh` | Every run | Yes | IN_PROGRESS | The script ran without error, but it applies settings silently. Font scale 1.3 and en-GB are not proven yet by an independent read (`adb shell settings get system font_scale`); planned in the first agent run |
+| 9 | Colour-blindness filter on screenshots | `scripts/color_filter.py` | Persona `felipe` | Yes | NOT_STARTED | Needs an agent run with `felipe` |
+| 10 | Analytics host blocking | workflow + `run_agent.sh` | Every run | Yes | PASS | dnsmasq step ran; `run_agent.sh` aborts when a blocked host resolves, and both runs continued |
+| 11 | Headless Claude agent | `run_agent.sh` | Every non-map run | Yes | BLOCKED | No `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` secret |
+| 12 | Screen capture (PNG + element list) | `scripts/android/screen.py` | Agent and robot | Yes | TESTED | Robot wrote `01.png` + `01.xml`. The agent path needs the model |
+| 13 | Typing tool | `scripts/android/type.py` | Agent | Yes | BLOCKED | Needs the agent (row 11) |
+| 14 | Accessibility check line | `scripts/a11y.py` | In each agent screen capture | Yes | BLOCKED | Needs the agent |
+| 15 | Agent status classification | `scripts/agent_status.py` | After each agent | Yes | BLOCKED | Needs the agent |
+| 16 | Explore brief | `AGENT_BRIEF.md` | default `brief` | Yes | BLOCKED | Needs the agent |
+| 17 | BizQuote feature brief | `briefs/bizquote.md` (testers repo) | `-f brief=briefs/bizquote.md` | Yes | BLOCKED (implemented) | Committed in the testers repo; needs the agent and the test account |
+| 18 | Improvement brief | `briefs/improve.md` | `-f brief=briefs/improve.md` | Yes | BLOCKED | Needs the agent |
+| 19 | Reproduce a bug report | `scripts/bug_report.sh`, `briefs/reproduce.md` | `-f bug_report="..."` | Yes | BLOCKED | Needs the agent |
+| 20 | Map brief (agent) | `briefs/map.md` | `-f brief=briefs/map.md` | Yes | BLOCKED | Needs the agent |
+| 21 | Map robot (no model) | `scripts/android/crawl.py` | `-f map=robot` | Yes | PASS | Run 49094087672: `map stats: 1 screens by the robot in 72 s`. 0 taps: on this phone no control is visible above the fold, and the robot never scrolls (upstream limit, stated in its report). Finding F1 below |
+| 22 | Map robot + agent / + haiku | `run_agent.sh`, `scripts/map_stats.py` | `-f map=robot+agent` | Yes | BLOCKED | Needs the agent |
+| 23 | Map changes (no model) | `scripts/map_diff.py` | `-f map=changes`, kept map `traces/bizquote/map.json` | Yes | PASS | Run 49094830696: `changes: 0 new screens, 0 changed, 1 unchanged, 0 not reached`; `changes.md` in the results |
+| 24 | Video recording | `run_agent.sh` | `-f record_video=true` | Yes | BLOCKED | Run 49094830696 recorded nothing. Not a fault: in `run_agent.sh` the `map=changes` branch (line 70) exits before the video step (line 97). Video needs an agent run |
+| 25 | Action log shim + trace | `scripts/android/shim/adb`, `scripts/ecr_trace.py` | Every Android run | Yes | TESTED | `ecr_trace.py` ran: `trace: the agent did nothing that can be replayed, nothing written` (0 taps). A real trace needs the agent |
+| 26 | Replay after the agent | `scripts/ecr_replay.py` | `-f replay_path=true` | Yes | BLOCKED | Enabled in run 49094087672, but there was no trace to replay. ECR + Maestro work on this runner type: Replay check 49093253081 |
+| 27 | Replay kept traces N times | `scripts/replay_set.py` | `-f replay_traces=traces/bizquote` | Yes | BLOCKED | Needs a trace from an agent run |
+| 28 | Agent repair of a broken step | `scripts/repair.py` | `-f repair=3` | Yes | BLOCKED | Needs traces and the model |
+| 29 | Goal check | `scripts/goal_check.py` | After an exploration | Yes | BLOCKED | Needs kept traces with checks |
+| 30 | Checks: known bug / fixed verdicts | ECR + dashboard | Add a check, replay | Yes | BLOCKED | Needs a trace |
+| 31 | Results encryption | `scripts/encrypt_results.sh` | Every job | Yes | PASS | `results-anna` artifacts of 2 runs decrypted with the local private key |
+| 32 | Collect + decrypt | `scripts/collect.sh` | `bash scripts/collect.sh <run id>` | Yes | PASS | Ran on Windows Git Bash for both runs (needs `python3` on PATH for the summary) |
+| 33 | Summary report | `scripts/summarize.py` | Called by `collect.sh` | Yes | PASS | `runs/49094830696/SUMMARY.md` written (0 reports: robot only) |
+| 34 | Issue drafts | `scripts/draft_issues.py` | Dry run on a summary | Yes | BLOCKED | Needs agent findings. Never with `--create` without the owner's approval |
+| 35 | Webhook notification | `scripts/notify.py` | `SUMMARY_WEBHOOK_URL` | Optional | BLOCKED | No webhook exists for this project |
+| 36 | Version comparison | `scripts/compare.py` | `compare.py runs/A runs/B` | Yes | BLOCKED | Needs two agent runs (planted-defect branch vs feature branch) |
+| 37 | Dashboard | `scripts/dashboard.py` | `python3 scripts/dashboard.py runs/<id>` | Yes | TESTED | `--demo --export` works locally. A BizQuote map needs `trace.json` files, which only agent runs produce |
+| 38 | Screen merges by Claude | `scripts/merge_screens.py` | local `claude` | Optional | BLOCKED | Needs traces |
+| 39 | Keep APK | `keep-apk.yml` | Within 3 days of a build | Yes | NOT_STARTED | Publishes the APK. Run only on an APK built without the test login, or rotate the test password after |
+| 40 | Replay self-check | `replay-check.yml` | `gh workflow run replay-check.yml` | Yes | PASS | Run 49093253081 success |
+| 41 | Map self-check | `map-check.yml` | `gh workflow run map-check.yml` | Yes | PASS | Run 49093257088 success |
+| 42 | Upstream unit tests | `tests.yml`, `tests/` | On push in the testers repo | Yes | PASS | Ubuntu runs above. On Windows 247 pass, 48 fail, 7 errors, 3 skipped, from Windows-only causes (Windows paths given to bash, stub binaries without shebang support, file locks); upstream supports Linux and macOS only |
+| 43 | Model choice / cheaper models | `scripts/llm_env.sh` | `-f model=haiku` | Yes | BLOCKED | Needs a model secret |
+| 44 | Demo pack / public demo site | `demo_pack.py`, `dashboard_demo.py`, `demo-site.yml` | | No | NOT_APPLICABLE | Would publish BizQuote screens publicly; not needed to test the app. (`demo-site.yml` ran once on the template's own demo data at repo creation) |
+| 45 | iOS build + Simulator testers | `scripts/build/ios.sh`, `scripts/ios/*` | | No | NOT_APPLICABLE | BizQuote has no iOS app. Every run sets `ios_personas=none` |
+| 46 | Web testers | `scripts/web/*` | | No | NOT_APPLICABLE | `public/` is a store-assets page, not a product web app |
+| 47 | GitLab CI | `.gitlab-ci.yml` | | No | NOT_APPLICABLE | BizQuote is on GitHub |
+| 48 | Claude Code plugin + setup skill | `plugins/`, `skills/` | | Optional | NOT_APPLICABLE | Same steps done by hand and documented; the skill adds no runtime feature |
+| 49 | Release workflow | `release.yml` | | No | NOT_APPLICABLE | Releases the framework itself |
 
-## Fixes and integration decisions
+Totals (49 rows): 13 PASS, 3 TESTED, 1 IN_PROGRESS, 22 BLOCKED, 2 NOT_STARTED, 8 NOT_APPLICABLE. Every
+BLOCKED row waits on one of two things: the model secret, or the test account in Firebase.
 
-| Problem | Root cause | Fix | Verified |
+## Integration fixes
+
+| # | Problem | Root cause | Fix | Verified |
+|---|---|---|---|---|
+| 1 | Debug APK cannot be signed in CI | `app/build.gradle.kts` signs debug with `${rootDir}/debug.keystore`, which is gitignored | `build-debug-apk.sh` makes a throwaway keystore when missing. The signing config is unchanged (the file says not to change it) | Run 49094087672 |
+| 2 | Compile fails on `R.string.default_web_client_id` | Only the google-services plugin defines it; `app/google-services.json` is not tracked, and `missingGoogleServicesStrategy = WARN` only warns | The script copies the tracked `public/assets/aistudio/google-services__1__0e81bc1a.json` (package `com.aistudio.bizquote.qtxrkp`) | Run 49094087672 |
+| 3 | `BuildConfig.java`: `String AGENT_TEST_EMAIL = ;` | The Secrets Gradle plugin strips surrounding quotes, then leaves an empty value unquoted. A first fix (`""` defaults, commit `495a98e`) failed for that reason (run 49093796068) | The test-login fields left the plugin: `app/build.gradle.kts` sets `""` in `defaultConfig` and, for debug only, reads Gradle properties `agentTestEmail` / `agentTestPassword`, passed as `ORG_GRADLE_PROJECT_*` env vars. `.env.example` is back to its `main` content | Run 49094087672 |
+| 4 | Agents cannot pass sign-in | Sign-in is Google-only; the CI emulator image has no Google account | Debug-only button "Sign in as test user (debug build)" when `BuildConfig.DEBUG` and the email is set | Build passes; the button needs the `BUILD_ARGS` secret to appear |
+| 5 | `collect.sh` summary step fails on Windows | It calls `python3`, which Windows does not have | Put a `python3` on PATH (Python 3.9+, Pillow not needed for the summary) | Run 49094830696 summary written |
+
+## Findings in BizQuote so far
+
+| # | Finding | Evidence | Severity |
 |---|---|---|---|
-| Automatic native build cannot sign the debug APK | `app/build.gradle.kts` signs debug with `${rootDir}/debug.keystore`, which is gitignored | `build-debug-apk.sh` makes a throwaway keystore when it is missing. The signing config is not changed (the file says not to) | Pending first CI build |
-| Build fails on `R.string.default_web_client_id` | Only the google-services plugin defines it; `app/google-services.json` is not tracked (`missingGoogleServicesStrategy = WARN` only warns) | The script copies the tracked `public/assets/aistudio/google-services__1__0e81bc1a.json` (package `com.aistudio.bizquote.qtxrkp`, project `gen-lang-client-0178866984`) | Pending first CI build |
-| Agents can never pass sign-in | Sign-in is Google-only; the CI emulator image has no Google account | Debug-only button "Sign in as test user (debug build)", shown when `BuildConfig.DEBUG` and `AGENT_TEST_EMAIL` is set. Credentials reach the build only through the `BUILD_ARGS` secret | Pending first CI build and run |
-| New quotes fail with placeholder backend URL | `.env.example` holds a placeholder `PAYMENT_API_BASE_URL` | `PAYMENT_API_BASE_URL` goes in the `BUILD_ARGS` secret | Needs the real backend URL from the owner |
-| Upstream tests fail on Windows | Upstream supports Linux and macOS only | Run them on Ubuntu (testers repo `tests.yml`) | Pending |
+| F1 | On a small phone with 130% text (persona `anna`: Nexus 5, Android 11, en-GB, font 1.3), the only sign-in button "Continue with Google" is below the fold. The first screen has no visible control; the user must scroll to find how to start | Run 49094087672, `map-01/01.png`; robot found 0 tappable controls on screen | minor (UX), confirmed on the screenshot |
