@@ -60,7 +60,10 @@ android {
       buildConfigField("String", "AGENT_TEST_EMAIL", "\"${providers.gradleProperty("agentTestEmail").getOrElse("")}\"")
       buildConfigField("String", "AGENT_TEST_PASSWORD", "\"${providers.gradleProperty("agentTestPassword").getOrElse("")}\"")
       // Host of the Firebase Local Emulator Suite (10.0.2.2 on the CI runner); blank = real Firebase.
-      buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"${providers.gradleProperty("firebaseEmulatorHost").getOrElse("")}\"")
+      val firebaseEmulatorHost = providers.gradleProperty("firebaseEmulatorHost").getOrElse("")
+      buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$firebaseEmulatorHost\"")
+      // FirebaseInitProvider would start Firebase for the real project before the emulator setup runs.
+      manifestPlaceholders["firebaseInitProviderEnabled"] = firebaseEmulatorHost.isBlank().toString()
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

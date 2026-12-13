@@ -206,11 +206,9 @@ private fun ensureFirebaseInitialized(context: Context): Boolean {
 // Debug builds for AI agent testing only (testing/agent-testers): the Firebase Local Emulator Suite runs on
 // the CI runner, so tests touch no production data. The project id must match the emulators' project.
 private fun connectToLocalFirebaseEmulators(context: Context, host: String) {
-    val existing = FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
-    if (existing?.options?.projectId == "demo-bizquote") return
-    // FirebaseInitProvider already started the default app for the real project at process start:
-    // replace it before anything uses it, or sign-in would go to production.
-    existing?.delete()
+    // FirebaseInitProvider is disabled in these builds (app/src/debug/AndroidManifest.xml), so nothing has
+    // started Firebase for the real project; a second call finds the emulator app and stops here.
+    if (FirebaseApp.getApps(context).isNotEmpty()) return
     val options = FirebaseOptions.Builder(requireNotNull(FirebaseOptions.fromResource(context)))
         .setProjectId("demo-bizquote")
         .build()

@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: lets the app reach the Firebase Local Emulator Suite at 10.0.2.2 over HTTP. -->
+<!-- Debug builds only (testing/agent-testers): reach the Firebase Local Emulator Suite at 10.0.2.2 over HTTP,
+     and in emulator builds keep FirebaseInitProvider from starting Firebase for the real project. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:networkSecurityConfig="@xml/agent_test_network_security_config" />
+    <application android:networkSecurityConfig="@xml/agent_test_network_security_config">
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            android:enabled="${firebaseInitProviderEnabled}" />
+    </application>
 </manifest>
