@@ -19,14 +19,17 @@ Needs the GitHub CLI (`gh auth login` done), Git for Windows or bash, and a Clau
    git clone https://github.com/Shashwat2104/bizquote-agent-testers && cd bizquote-agent-testers
    ./setup.sh        # Windows: .\setup.ps1 ; for the token run `claude setup-token` in another terminal
    ```
-2. Firebase console, project `gen-lang-client-0178866984`: Authentication > Sign-in method > enable
-   Email/Password; Settings > User actions > turn off "Enable create (sign-up)"; Users > add one test user.
-3. Set the build secret (one line, hidden input). Values must not contain `"`, `\` or newlines:
+2. Turn on the Firebase Local Emulator Suite in the testers repo. No Firebase console change and no production data:
    ```bash
-   gh secret set BUILD_ARGS
-   # AGENT_TEST_EMAIL=bizquote-test@example.com AGENT_TEST_PASSWORD='...' PAYMENT_API_BASE_URL=https://... RAZORPAY_KEY_ID=rzp_test_...
+   gh variable set FIREBASE_EMULATORS --body true
    ```
-   Without it the APK still builds, but there is no test login and new quotes fail (placeholder backend URL).
+   The `android` job then starts Auth, Firestore and the `paymentApi` function (project `demo-bizquote`, dummy Razorpay
+   secrets) and creates the user `agent-tester@example.com`. Build with `build-debug-apk.sh --emulators`: the APK
+   talks to `10.0.2.2` only and shows "Sign in as test user (debug build)". Each run gets an empty database.
+   The job also writes `results/<persona>/crash-logcat.txt` and `firebase-emulators.log`.
+3. Optional, for a real Firebase project instead: set `BUILD_ARGS` (`AGENT_TEST_EMAIL=... AGENT_TEST_PASSWORD=...
+   PAYMENT_API_BASE_URL=... RAZORPAY_KEY_ID=...`) and build without `--emulators`. This needs Email/Password sign-in
+   and a test user in that project.
 
 ## Runs
 
@@ -35,7 +38,7 @@ Run these from the testers repo clone. The common inputs:
 ```bash
 B="-f source_repo=Shashwat2104/BizQuote -f ref=feat/issue-3-agent-testers -f app_dir=. \
    -f app_id=com.aistudio.bizquote.qtxrkp -f ios_personas=none \
-   -f android_build=\"bash testing/agent-testers/build-debug-apk.sh\" \
+   -f android_build=\"bash testing/agent-testers/build-debug-apk.sh --emulators\" \
    -f apk_path=app/build/outputs/apk/debug/app-debug.apk"
 ```
 
@@ -76,9 +79,9 @@ tar xzf runs/$R/buildlog/l.tgz -C runs/$R/buildlog && less runs/$R/buildlog/resu
 
 ## Rules
 
-- Personas share one test account on the production Firebase project: use test data only. The brief allows one
-  new quote per agent (free tier: 10 per month per account).
+- In emulator mode every run starts from an empty emulator database; nothing reaches production. Online payment
+  steps reach only the local `paymentApi` with dummy keys.
 - Agents never pay and never use a Google account.
 - `test/planted-defects` holds deliberate bugs (marked `PLANTED DEFECT`). Never merge it.
-- Debug APKs built with `BUILD_ARGS` contain the test login. Do not publish them (`keep-apk.yml`) without
-  rotating the test password afterwards.
+- Debug APKs built with `BUILD_ARGS` contain a real test login. Do not publish them (`keep-apk.yml`) without
+  rotating the test password afterwards. `--emulators` APKs hold only the emulator-only login.

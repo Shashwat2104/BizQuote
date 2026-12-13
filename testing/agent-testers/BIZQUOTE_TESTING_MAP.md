@@ -27,8 +27,12 @@ and prints it in the run log.
    `.env.example` placeholders apply, and every new quote, new warranty and payment fails with "Deploy the BizQuote
    payment backend and set PAYMENT_API_BASE_URL..." (`util/RazorpayPaymentClient.kt:1143-1151`).
 4. The test login: Gradle properties `agentTestEmail` / `agentTestPassword`, read only by the debug build type
-   (`app/build.gradle.kts`). The build script passes them as `ORG_GRADLE_PROJECT_*` env vars from the `BUILD_ARGS`
-   secret. They cannot go through the Secrets plugin: it leaves an empty value unquoted, which breaks `BuildConfig.java`.
+   (`app/build.gradle.kts`). The build script passes them as `ORG_GRADLE_PROJECT_*` env vars: fixed emulator-only
+   values with `--emulators`, else from the `BUILD_ARGS` secret.
+5. Emulator mode (`--emulators`): Gradle property `firebaseEmulatorHost=10.0.2.2` sets `BuildConfig.FIREBASE_EMULATOR_HOST`
+   and disables `FirebaseInitProvider` (`app/src/debug/AndroidManifest.xml`). `MainActivity` then starts Firebase with
+   project `demo-bizquote` and points Auth (9099) and Firestore (8085) at the emulators. `.env` points
+   `PAYMENT_API_BASE_URL` at the local `paymentApi` (5001). Cleartext is allowed to `10.0.2.2` only, in debug builds. They cannot go through the Secrets plugin: it leaves an empty value unquoted, which breaks `BuildConfig.java`.
 
 ## Startup and sign-in
 
@@ -36,7 +40,7 @@ and prints it in the run log.
   Firebase user, else the workspace (`MainActivity.kt:134-312`).
 - Sign-in is Google only (Credential Manager), plus a silent auto sign-in on launch. There is no guest mode.
 - For agent tests, debug builds with `AGENT_TEST_EMAIL` set show "Sign in as test user (debug build)"
-  (testTag `agent_test_sign_in_button`). It uses Firebase email/password sign-in. Release builds never show it.
+  (testTag `agent_test_sign_in_button`). It uses Firebase email/password sign-in (the Auth emulator in emulator mode). Release builds never show it.
 - A new user lands on the Quotes dashboard with a Quick Start checklist. A placeholder profile "My Business" is
   created when none exists (`ui/viewmodel/BizQuoteViewModel.kt:207-222`). The onboarding tour opens only from
   Settings > Appearance.
