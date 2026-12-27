@@ -378,7 +378,7 @@ fun BizQuoteAuthenticatedWorkspace(
     val profileLoaded = businessProfileState is UiState.Success
     val isFreeForAds = entitlementSummary.isFreeForAds(profileLoaded)
     val rewardedExportGate = rememberRewardedExportGate(isFreeForAds)
-    LaunchedEffect(isFreeForAds) {
+    LaunchedEffect(activity, isFreeForAds) {
         AdsManager.onAppStart()
         AdsManager.setEligible(activity, isFreeForAds)
     }

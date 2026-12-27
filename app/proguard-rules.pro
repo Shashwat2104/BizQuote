@@ -41,10 +41,16 @@
     public void onPayment*(...);
 }
 
+# Google Mobile Ads SDK, UMP consent SDK & WorkManager startup keep rules
+-keep class com.google.android.gms.ads.** { *; }
+-dontwarn com.google.android.gms.ads.**
+-keep class com.google.android.ump.** { *; }
+-dontwarn com.google.android.ump.**
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+
 # Suppress harmless warnings for optional JVM/server-side classes referenced by OkHttp/gRPC
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**
-

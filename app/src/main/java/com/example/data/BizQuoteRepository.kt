@@ -106,6 +106,9 @@ class BizQuoteRepository(
         )
     }
 
+    private fun DocumentSnapshot.safeTimestamp(field: String): Timestamp? =
+        runCatching { getTimestamp(field, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }.getOrNull()
+
     private fun mapCustomerDoc(doc: DocumentSnapshot): Customer? {
         val data = doc.data ?: return null
         return Customer(
@@ -117,8 +120,8 @@ class BizQuoteRepository(
             email = (data["email"]?.toString()).orEmpty().trim(),
             address = (data["address"]?.toString()).orEmpty().trim(),
             taxId = (data["taxId"]?.toString()).orEmpty().trim(),
-            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-            updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            createdAt = doc.safeTimestamp("createdAt"),
+            updatedAt = doc.safeTimestamp("updatedAt")
         )
     }
 
@@ -136,8 +139,8 @@ class BizQuoteRepository(
             ),
             currency = CurrencyConfig.normalizeCode(data["currency"] as? String),
             sku = (data["sku"] as? String).orEmpty(),
-            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-            updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            createdAt = doc.safeTimestamp("createdAt"),
+            updatedAt = doc.safeTimestamp("updatedAt")
         )
     }
 
@@ -156,8 +159,8 @@ class BizQuoteRepository(
         val rawStatus = (data["status"] as? String).orEmpty().ifBlank { "SENT" }
         val invNo = (data["invoiceNumber"] as? String).orEmpty()
         val invDate = (data["invoiceDate"] as? String).orEmpty()
-        val createdTs = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        val updatedTs = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        val createdTs = doc.safeTimestamp("createdAt")
+        val updatedTs = doc.safeTimestamp("updatedAt")
         val resolvedStatus = if (invNo.isNotBlank()) "INVOICED" else rawStatus
 
         return Quotation(
@@ -219,8 +222,8 @@ class BizQuoteRepository(
             providerStatus = (data["providerStatus"] as? String).orEmpty(),
             lastVerificationError = (data["lastVerificationError"] as? String).orEmpty(),
             verifiedAtMillis = (data["verifiedAtMillis"] as? Number)?.toLong() ?: 0L,
-            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-            updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            createdAt = doc.safeTimestamp("createdAt"),
+            updatedAt = doc.safeTimestamp("updatedAt")
         )
     }
 
@@ -244,7 +247,7 @@ class BizQuoteRepository(
                     if (!snapshot.exists() || data == null) null
                     else DashboardStats.fromMap(
                         data,
-                        snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        snapshot.safeTimestamp("updatedAt")
                     )
                 }
                 .catch { error ->
@@ -421,10 +424,14 @@ class BizQuoteRepository(
                         estimatedBytes = snapshot.size().toLong() * 384L,
                         isListenerEmission = true
                     )
-                    snapshot.toObjects(
-                        TermCondition::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    )
+                    snapshot.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(
+                                TermCondition::class.java,
+                                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                            )
+                        }.getOrNull()
+                    }
                 }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
@@ -613,8 +620,8 @@ class BizQuoteRepository(
                             totalCreatedInPeriod = (data["totalCreatedInPeriod"] as? Number)?.toInt() ?: 0,
                             premiumCreatedInPeriod = (data["premiumCreatedInPeriod"] as? Number)?.toInt() ?: 0,
                             creditCreatedInPeriod = (data["creditCreatedInPeriod"] as? Number)?.toInt() ?: 0,
-                            createdAt = snapshot.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                            updatedAt = snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            createdAt = snapshot.safeTimestamp("createdAt"),
+                            updatedAt = snapshot.safeTimestamp("updatedAt")
                         )
                     }
                 }
@@ -662,8 +669,8 @@ class BizQuoteRepository(
                             content = (data["content"] as? String).orEmpty(),
                             defaultSelected = (data["defaultSelected"] as? Boolean) ?: true,
                             isActive = (data["isActive"] as? Boolean) ?: true,
-                            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                            updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            createdAt = doc.safeTimestamp("createdAt"),
+                            updatedAt = doc.safeTimestamp("updatedAt")
                         )
                     }
                 }
@@ -845,8 +852,8 @@ class BizQuoteRepository(
                 ?.takeIf { it >= 0.0 },
             invoiceTaxPercent = parseOptionalDouble(data["invoiceTaxPercent"])
                 ?.takeIf { it in 0.0..100.0 },
-            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-            updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            createdAt = doc.safeTimestamp("createdAt"),
+            updatedAt = doc.safeTimestamp("updatedAt")
         )
     }
 
@@ -1130,8 +1137,8 @@ class BizQuoteRepository(
                                 ?: QuotaPolicyHelper.FREE_MONTHLY_WARRANTY_LIMIT,
                             totalCreatedInPeriod = (data["totalCreatedInPeriod"] as? Number)?.toInt() ?: 0,
                             premiumCreatedInPeriod = (data["premiumCreatedInPeriod"] as? Number)?.toInt() ?: 0,
-                            createdAt = snapshot.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
-                            updatedAt = snapshot.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            createdAt = snapshot.safeTimestamp("createdAt"),
+                            updatedAt = snapshot.safeTimestamp("updatedAt")
                         )
                     }
                 }

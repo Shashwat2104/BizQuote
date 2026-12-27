@@ -251,7 +251,6 @@ fun <T> mergeHeadAndOlderPages(
     idSelector: (T) -> String,
     sortComparator: Comparator<T>
 ): List<T> {
-    if (olderPages.isEmpty()) return liveHead.sortedWith(sortComparator)
     val merged = LinkedHashMap<String, T>(liveHead.size + olderPages.size)
     // Add older pages first so liveHead overwrites any stale copy of the same document ID.
     for (item in olderPages) {
