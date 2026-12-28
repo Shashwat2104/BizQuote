@@ -24,3 +24,4 @@ service-account*.json
 functions/.vercel
 debug.keystore
 *-debug.log
+.omc
