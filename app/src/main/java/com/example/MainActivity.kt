@@ -78,6 +78,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.MutableCreationExtras
@@ -85,14 +88,20 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ads.AdsManager
+import com.example.ads.BannerAd
+import com.example.ads.isFreeForAds
+import com.example.ads.rememberRewardedExportGate
 import com.example.data.BizQuoteRepository
 import com.example.data.CurrencyConfig
 import com.example.data.QuotaPolicyHelper
 import com.example.data.Quotation
 import com.example.data.UiState
 import com.example.data.UserPreferencesStore
+import com.example.ui.viewmodel.FirestoreDemand
 import com.example.data.WarrantyCertificate
 import com.example.data.WarrantyInvoiceResolver
+import com.example.ui.components.DestructiveConfirmationDialog
 import com.example.ui.components.QuotaLimitReachedDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BusinessProfileScreen
@@ -225,6 +234,8 @@ private data class RootQuotationPreviewState(
     val onConvertToInvoice: ((Quotation) -> Unit)?
 )
 
+private enum class PdfTarget { DOWNLOAD, WHATSAPP, OTHER_APPS }
+
 @Composable
 fun BizQuoteRootApp() {
     val context = LocalContext.current
@@ -344,6 +355,8 @@ fun BizQuoteAuthenticatedWorkspace(
     )
 
     val businessProfileState by viewModel.businessProfileState.collectAsStateWithLifecycle()
+    val dashboardStats by viewModel.dashboardStatsState.collectAsStateWithLifecycle()
+    val quotationsPaginationState by viewModel.quotationsPaginationState.collectAsStateWithLifecycle()
     val customersState by viewModel.customersState.collectAsStateWithLifecycle()
     val productsState by viewModel.productsState.collectAsStateWithLifecycle()
     val termsState by viewModel.termsState.collectAsStateWithLifecycle()
@@ -361,6 +374,26 @@ fun BizQuoteAuthenticatedWorkspace(
     val warrantySubmitError by viewModel.warrantySubmitError.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val activity = context.findActivity()
+    val profileLoaded = businessProfileState is UiState.Success
+    val isFreeForAds = entitlementSummary.isFreeForAds(profileLoaded)
+    val rewardedExportGate = rememberRewardedExportGate(isFreeForAds)
+    LaunchedEffect(activity, isFreeForAds) {
+        AdsManager.onAppStart()
+        AdsManager.setEligible(activity, isFreeForAds)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> AdsManager.onAppBackground()
+                Lifecycle.Event.ON_START -> activity?.let { AdsManager.onAppForeground(it) }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var currentTab by rememberSaveable { mutableStateOf(BizQuoteTab.QUOTATIONS) }
     var homeDocumentMode by rememberSaveable { mutableStateOf("QUOTATIONS") }
     var isBuildingQuotation by rememberSaveable { mutableStateOf(false) }
@@ -377,20 +410,81 @@ fun BizQuoteAuthenticatedWorkspace(
     var showRazorpayBillingDialog by remember { mutableStateOf(false) }
     var billingDialogInitialPlan by remember { mutableStateOf(RazorpayPaymentClient.PLAN_MONTHLY_PREMIUM) }
     var showOnboardingTour by remember(currentUserId) { mutableStateOf(false) }
+    var customerHistoryFilterId by rememberSaveable { mutableStateOf<String?>(null) }
+    var quotationToConvert by remember { mutableStateOf<Quotation?>(null) }
+    var hasUnsavedProfileChanges by remember { mutableStateOf(false) }
+    var pendingLeaveProfileAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var activeSettingsSection by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Keep only the active screen's Firestore listeners attached; inactive tabs detach automatically.
+    LaunchedEffect(
+        currentTab,
+        homeDocumentMode,
+        isBuildingQuotation,
+        isBuildingWarranty,
+        editingWarranty != null,
+        newlyCreatedWarrantyPreview != null,
+        activeSettingsSection,
+        showRazorpayBillingDialog
+    ) {
+        val inSettings = currentTab == BizQuoteTab.BUSINESS
+        val inBackup = inSettings && activeSettingsSection == "BACKUP"
+        val inBilling = (inSettings && activeSettingsSection == "BILLING") || showRazorpayBillingDialog
+        val inTerms = inSettings && activeSettingsSection == "TERMS"
+        val inWarrantyTerms = inSettings && activeSettingsSection == "WARRANTY_TERMS"
+        val inWarrantyBuilder = isBuildingWarranty || editingWarranty != null
+        val inHomeQuotes = currentTab == BizQuoteTab.QUOTATIONS && homeDocumentMode != "WARRANTIES"
+        val inHomeWarranties = currentTab == BizQuoteTab.QUOTATIONS && homeDocumentMode == "WARRANTIES"
+
+        viewModel.updateFirestoreDemand(
+            FirestoreDemand(
+                quotations = inHomeQuotes || isBuildingQuotation || inWarrantyBuilder || inBackup,
+                warranties = inHomeWarranties || inWarrantyBuilder || newlyCreatedWarrantyPreview != null,
+                customers = currentTab == BizQuoteTab.CUSTOMERS || isBuildingQuotation || inWarrantyBuilder || inBackup,
+                products = currentTab == BizQuoteTab.PRODUCTS || isBuildingQuotation || inWarrantyBuilder || inBackup,
+                terms = isBuildingQuotation || inHomeQuotes || inTerms || inBackup,
+                warrantyTerms = inWarrantyBuilder || inWarrantyTerms || inBackup,
+                payments = inBilling,
+                backups = inBackup
+            )
+        )
+    }
+
+    // Leaving the Business tab drops its unsaved edits, so ask first
+    fun leaveProfileSafely(action: () -> Unit) {
+        if (currentTab == BizQuoteTab.BUSINESS && hasUnsavedProfileChanges) {
+            pendingLeaveProfileAction = action
+        } else {
+            action()
+        }
+    }
 
     fun selectMainTab(tab: BizQuoteTab) {
-        openedSettingsFromHome = false
-        requestedSettingsSection = null
-        if (tab == BizQuoteTab.BUSINESS) {
-            settingsHubResetCounter += 1
+        val openTab = {
+            openedSettingsFromHome = false
+            requestedSettingsSection = null
+            if (tab == BizQuoteTab.BUSINESS) {
+                settingsHubResetCounter += 1
+            }
+            currentTab = tab
         }
-        currentTab = tab
+        // The Business screen asks by itself when it goes back to its own hub.
+        // Interstitial only at this logical break, never over the unsaved-changes prompt.
+        val willPromptUnsaved = tab != BizQuoteTab.BUSINESS &&
+            currentTab == BizQuoteTab.BUSINESS && hasUnsavedProfileChanges
+        if (tab != currentTab && !willPromptUnsaved && activity != null) {
+            AdsManager.recordUserAction()
+            AdsManager.maybeShowInterstitial(activity) {
+                if (tab == BizQuoteTab.BUSINESS) openTab() else leaveProfileSafely(openTab)
+            }
+        } else if (tab == BizQuoteTab.BUSINESS) openTab() else leaveProfileSafely(openTab)
     }
 
     fun openBillingDialog(
         initialPlan: String = RazorpayPaymentClient.PLAN_MONTHLY_PREMIUM,
         source: String = "app"
     ) {
+        AdsManager.noteExternalIntent()
         // Warm Razorpay Checkout SDK + serverless backend TLS/cold-start before user taps Pay
         RazorpayPaymentClient.preloadCheckout(context.applicationContext)
         viewModel.warmUpPaymentBackend()
@@ -447,6 +541,11 @@ fun BizQuoteAuthenticatedWorkspace(
         editingQuotation = null
         duplicatingQuotation = null
         preselectedCustomerId = null
+        // Logical break: returning to the dashboard after the builder.
+        if (activity != null) {
+            AdsManager.recordUserAction()
+            AdsManager.maybeShowInterstitial(activity) {}
+        }
     }
 
     LaunchedEffect(statusMessage) {
@@ -479,9 +578,11 @@ fun BizQuoteAuthenticatedWorkspace(
     }
 
     BackHandler(enabled = !isBuildingQuotation && !isBuildingWarranty && editingWarranty == null && currentTab != BizQuoteTab.QUOTATIONS) {
-        openedSettingsFromHome = false
-        requestedSettingsSection = null
-        currentTab = BizQuoteTab.QUOTATIONS
+        leaveProfileSafely {
+            openedSettingsFromHome = false
+            requestedSettingsSection = null
+            currentTab = BizQuoteTab.QUOTATIONS
+        }
     }
 
     val currentBusinessProfile = (businessProfileState as? UiState.Success)?.data
@@ -578,6 +679,7 @@ fun BizQuoteAuthenticatedWorkspace(
             bottomBar = {
                 if (!isWideScreen && !isBuildingQuotation && !isBuildingWarranty && editingWarranty == null) {
                     Column {
+                        BannerAd()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
                         NavigationBar(
                             containerColor = MaterialTheme.colorScheme.surface,
@@ -633,10 +735,12 @@ fun BizQuoteAuthenticatedWorkspace(
                             val isWarrantiesMode = homeDocumentMode == "WARRANTIES" && currentTab == BizQuoteTab.QUOTATIONS
                             FloatingActionButton(
                                 onClick = {
-                                    if (isWarrantiesMode) {
-                                        requestCreateWarranty()
-                                    } else {
-                                        requestCreateOrDuplicateQuotation()
+                                    leaveProfileSafely {
+                                        if (isWarrantiesMode) {
+                                            requestCreateWarranty()
+                                        } else {
+                                            requestCreateOrDuplicateQuotation()
+                                        }
                                     }
                                 },
                                 containerColor = MaterialTheme.colorScheme.primary,
@@ -691,6 +795,9 @@ fun BizQuoteAuthenticatedWorkspace(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.TopCenter
                 ) {
+                    if (isWideScreen && !isBuildingQuotation && !isBuildingWarranty && editingWarranty == null) {
+                        Box(modifier = Modifier.align(Alignment.BottomCenter)) { BannerAd() }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
@@ -709,8 +816,12 @@ fun BizQuoteAuthenticatedWorkspace(
                                 duplicateFromQuotation = duplicatingQuotation,
                                 preselectedCustomerId = preselectedCustomerId,
                                 isBusy = isBusy,
-                                onQuickAddCustomer = { viewModel.saveCustomer(it) },
-                                onQuickAddProduct = { viewModel.saveProduct(it) },
+                                onQuickAddCustomer = { customer, onSuccess, onError ->
+                                    viewModel.saveCustomer(customer, onSuccess, onError)
+                                },
+                                onQuickAddProduct = { product, onSuccess, onError ->
+                                    viewModel.saveProduct(product, onSuccess, onError)
+                                },
                                 onQuickAddTerm = { viewModel.saveTerm(it) },
                                 onSaveQuotation = { quote, afterSave ->
                                     viewModel.saveQuotation(
@@ -719,7 +830,15 @@ fun BizQuoteAuthenticatedWorkspace(
                                     )
                                 },
                                 onBack = { closeBuilder() },
-                                onShowMessage = { viewModel.showMessage(it) }
+                                onShowMessage = { viewModel.showMessage(it) },
+                                existingQuotations = quotationsList,
+                                isRetryOfFailedCreate = { viewModel.isRetryOfFailedCreate(it) },
+                                onSaveAndCreateInvoice = { saved ->
+                                    closeBuilder()
+                                    homeDocumentMode = "QUOTATIONS"
+                                    currentTab = BizQuoteTab.QUOTATIONS
+                                    quotationToConvert = saved
+                                }
                             )
                         } else if (editingWarranty != null) {
                             val targetToEdit = editingWarranty!!
@@ -850,6 +969,30 @@ fun BizQuoteAuthenticatedWorkspace(
                                         },
                                         onOpenWarrantyPreview = { warranty ->
                                             newlyCreatedWarrantyPreview = warranty
+                                        },
+                                        customerFilterId = customerHistoryFilterId,
+                                        onClearCustomerFilter = { customerHistoryFilterId = null },
+                                        onConvertToInvoiceWithDetails = { quote, invNo, invDate, invTerms, dueDate, onConverted, onError ->
+                                            viewModel.convertQuotationToInvoice(
+                                                quotation = quote,
+                                                invoiceNumber = invNo,
+                                                invoiceDate = invDate,
+                                                invoiceTerms = invTerms,
+                                                dueDate = dueDate,
+                                                onConverted = onConverted,
+                                                onError = onError
+                                            )
+                                        },
+                                        onRecordPayment = { id, amountReceived, dueDate, onSuccess, onError ->
+                                            viewModel.recordPayment(id, amountReceived, dueDate, onSuccess, onError)
+                                        },
+                                        quotationToConvert = quotationToConvert,
+                                        onQuotationToConvertConsumed = { quotationToConvert = null },
+                                        dashboardStats = dashboardStats,
+                                        quotationsPaginationState = quotationsPaginationState,
+                                        onLoadMoreQuotations = { viewModel.loadMoreQuotations() },
+                                        onExportAllQuotations = { onReady, onError ->
+                                            viewModel.exportAllQuotationsForCsv(onReady, onError)
                                         }
                                     )
                                 }
@@ -858,14 +1001,22 @@ fun BizQuoteAuthenticatedWorkspace(
                                         customersState = customersState,
                                         productsCount = productsList.size,
                                         isBusy = isBusy,
-                                        onSaveCustomer = { viewModel.saveCustomer(it) },
+                                        onSaveCustomer = { customer, onSuccess, onError ->
+                                            viewModel.saveCustomer(customer, onSuccess, onError)
+                                        },
                                         onDeleteCustomer = { viewModel.deleteCustomer(it) },
                                         onSeedSampleData = { viewModel.seedStarterData() },
                                         onSwitchToProducts = { selectMainTab(BizQuoteTab.PRODUCTS) },
                                         onCreateQuoteForCustomer = { customer ->
                                             requestCreateOrDuplicateQuotation(customerId = customer.id)
                                         },
-                                        onRetrySync = { viewModel.retryDataSync() }
+                                        onRetrySync = { viewModel.retryDataSync() },
+                                        onViewCustomerHistory = { customer ->
+                                            customerHistoryFilterId = customer.id
+                                            homeDocumentMode = "QUOTATIONS"
+                                            selectMainTab(BizQuoteTab.QUOTATIONS)
+                                        },
+                                        onShowMessage = { viewModel.showMessage(it) }
                                     )
                                 }
                                 BizQuoteTab.PRODUCTS -> {
@@ -874,7 +1025,9 @@ fun BizQuoteAuthenticatedWorkspace(
                                         customersCount = customersList.size,
                                         currencySymbol = CurrencyConfig.SYMBOL_INR,
                                         isBusy = isBusy,
-                                        onSaveProduct = { viewModel.saveProduct(it) },
+                                        onSaveProduct = { product, onSuccess, onError ->
+                                            viewModel.saveProduct(product, onSuccess, onError)
+                                        },
                                         onDeleteProduct = { viewModel.deleteProduct(it) },
                                         onSeedSampleData = { viewModel.seedStarterData() },
                                         onSwitchToCustomers = { selectMainTab(BizQuoteTab.CUSTOMERS) },
@@ -955,22 +1108,37 @@ fun BizQuoteAuthenticatedWorkspace(
                                         onRestartOnboardingTour = {
                                             showOnboardingTour = true
                                         },
-                                        onSaveProfile = { viewModel.saveBusinessProfile(it) },
-                                        onCreateCloudBackup = { label ->
+                                        onSaveProfile = { profile, onSuccess, onError ->
+                                            viewModel.saveBusinessProfile(profile, onSuccess, onError)
+                                        },
+                                        isBackupDataLoaded = listOf(
+                                            businessProfileState, customersState, productsState,
+                                            termsState, warrantyTermsState, quotationsState
+                                        ).all { it is UiState.Success },
+                                        onActiveSectionChanged = { section ->
+                                            activeSettingsSection = section
+                                        },
+                                        onFetchCloudBackupPayload = { snap, onLoaded, onError ->
+                                            viewModel.fetchCloudBackupPayload(snap, onLoaded, onError)
+                                        },
+                                        onUnsavedChangesChanged = { hasUnsavedProfileChanges = it },
+                                        onCreateCloudBackup = { label, onSuccess, onError ->
                                             viewModel.createCloudBackupSnapshot(
                                                 backupLabel = label,
                                                 businessProfile = currentBusinessProfile,
                                                 customers = customersList,
                                                 products = productsList,
                                                 terms = termsList,
-                                                quotations = quotationsList
+                                                quotations = quotationsList,
+                                                onSuccess = onSuccess,
+                                                onError = onError
                                             )
                                         },
                                         onDeleteCloudBackup = { backupId ->
                                             viewModel.deleteCloudBackupSnapshot(backupId)
                                         },
-                                        onRestoreFromJson = { jsonStr ->
-                                            viewModel.restoreFromJsonString(jsonStr)
+                                        onRestoreFromJson = { jsonStr, onSuccess, onError ->
+                                            viewModel.restoreFromJsonString(jsonStr, onSuccess, onError)
                                         },
                                         onShowMessage = { msg ->
                                             viewModel.showMessage(msg)
@@ -984,6 +1152,24 @@ fun BizQuoteAuthenticatedWorkspace(
                                                     onSessionSignedOut()
                                                 }
                                             )
+                                        },
+                                        onDeleteAccount = { onSuccess, onError ->
+                                            viewModel.deleteAccount(
+                                                onSuccess = {
+                                                    onSuccess()
+                                                    signOutUser(
+                                                        credentialManager = credentialManager,
+                                                        scope = scope,
+                                                        onBeforeSignOut = {
+                                                            viewModel.prepareForSignOut()
+                                                            onSessionSignedOut()
+                                                        }
+                                                    )
+                                                    // The scope above is cancelled if the screen rotated during the deletion
+                                                    runCatching { Firebase.auth.signOut() }
+                                                },
+                                                onError = onError
+                                            )
                                         }
                                     )
                                 }
@@ -992,6 +1178,21 @@ fun BizQuoteAuthenticatedWorkspace(
                     }
                 }
             }
+        }
+
+        pendingLeaveProfileAction?.let { leave ->
+            DestructiveConfirmationDialog(
+                title = "Discard unsaved changes?",
+                message = "You have unsaved changes in your business profile. Leaving now will discard them.",
+                confirmButtonText = "Discard",
+                cancelButtonText = "Keep Editing",
+                isDestructive = true,
+                onConfirm = {
+                    pendingLeaveProfileAction = null
+                    leave()
+                },
+                onDismiss = { pendingLeaveProfileAction = null }
+            )
         }
 
         if (showOnboardingTour) {
@@ -1058,8 +1259,10 @@ fun BizQuoteAuthenticatedWorkspace(
 
         if (rootQuotationPreview != null) {
             val previewState = rootQuotationPreview!!
-            val exportRootQuotation: (Quotation, Boolean, Boolean, Boolean, Boolean) -> Unit =
-                { q, asInvoice, onlyShowHeaderFooter, fitOnePage, shareWhatsApp ->
+            val exportRootQuotation: (Quotation, Boolean, Boolean, Boolean, PdfTarget) -> Unit =
+                { q, asInvoice, onlyShowHeaderFooter, fitOnePage, target ->
+                  rewardedExportGate {
+                    AdsManager.noteExternalIntent()
                     scope.launch {
                         PdfAndWhatsAppHelper.generateQuotationPdfAsync(
                             context = context,
@@ -1069,23 +1272,35 @@ fun BizQuoteAuthenticatedWorkspace(
                             onlyShowHeaderFooterOverride = onlyShowHeaderFooter,
                             fitToSinglePage = fitOnePage
                         ).onSuccess { export ->
-                            if (shareWhatsApp) {
-                                PdfAndWhatsAppHelper.sendQuotationToWhatsApp(
+                            when (target) {
+                                PdfTarget.WHATSAPP -> PdfAndWhatsAppHelper.sendQuotationToWhatsApp(
                                     context = context,
                                     quotation = q,
                                     businessProfile = currentBusinessProfile,
                                     exportResult = export,
                                     isInvoice = asInvoice
                                 )
-                            } else {
-                                viewModel.showMessage("${if (asInvoice) "Invoice" else "Quotation"} PDF saved to ${export.savedToDownloadsPath}")
-                                PdfAndWhatsAppHelper.openOrSharePdf(context, export)
+                                PdfTarget.OTHER_APPS -> PdfAndWhatsAppHelper.sharePdf(
+                                    context = context,
+                                    exportResult = export,
+                                    subject = if (asInvoice) {
+                                        "Tax Invoice ${q.invoiceNumber.ifBlank { q.quoteNumber }}"
+                                    } else {
+                                        "Quotation ${q.quoteNumber}"
+                                    },
+                                    email = q.customerEmail
+                                )
+                                PdfTarget.DOWNLOAD -> {
+                                    viewModel.showMessage("${if (asInvoice) "Invoice" else "Quotation"} PDF saved to ${export.savedToDownloadsPath}")
+                                    PdfAndWhatsAppHelper.openOrSharePdf(context, export)
+                                }
                             }
                         }.onFailure { err ->
-                            val action = if (shareWhatsApp) "share via WhatsApp" else "export PDF"
+                            val action = if (target == PdfTarget.WHATSAPP) "share via WhatsApp" else "export PDF"
                             viewModel.showMessage(AppErrorHandler.mapException(err, action).userSummary)
                         }
                     }
+                  }
                 }
             QuotationDetailPreviewDialog(
                 quotation = previewState.quotation,
@@ -1099,16 +1314,19 @@ fun BizQuoteAuthenticatedWorkspace(
                     }
                 },
                 onDownloadPdf = { q, asInvoice, onlyShowHeaderFooter ->
-                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, false, false)
+                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, false, PdfTarget.DOWNLOAD)
                 },
                 onSendWhatsApp = { q, asInvoice, onlyShowHeaderFooter ->
-                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, false, true)
+                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, false, PdfTarget.WHATSAPP)
                 },
                 onDownloadPdfWithPageMode = { q, asInvoice, onlyShowHeaderFooter, fitOnePage ->
-                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, fitOnePage, false)
+                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, fitOnePage, PdfTarget.DOWNLOAD)
                 },
                 onSendWhatsAppWithPageMode = { q, asInvoice, onlyShowHeaderFooter, fitOnePage ->
-                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, fitOnePage, true)
+                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, fitOnePage, PdfTarget.WHATSAPP)
+                },
+                onShare = { q, asInvoice, onlyShowHeaderFooter, fitOnePage ->
+                    exportRootQuotation(q, asInvoice, onlyShowHeaderFooter, fitOnePage, PdfTarget.OTHER_APPS)
                 },
                 useDialogWindow = false
             )
@@ -1117,7 +1335,9 @@ fun BizQuoteAuthenticatedWorkspace(
         if (newlyCreatedWarrantyPreview != null) {
             val createdWarranty = newlyCreatedWarrantyPreview!!
             val resolvedInvoiceDetails = WarrantyInvoiceResolver.resolve(createdWarranty, quotationsList)
-            val exportRootWarranty: (Boolean, Boolean) -> Unit = { fitOnePage, shareWhatsApp ->
+            val exportRootWarranty: (Boolean, PdfTarget) -> Unit = { fitOnePage, target ->
+              rewardedExportGate {
+                AdsManager.noteExternalIntent()
                 scope.launch {
                     PdfAndWhatsAppHelper.generateWarrantyCertificatePdfAsync(
                         context = context,
@@ -1126,30 +1346,39 @@ fun BizQuoteAuthenticatedWorkspace(
                         resolvedInvoiceDetails = resolvedInvoiceDetails,
                         fitToSinglePage = fitOnePage
                     ).onSuccess { export ->
-                        if (shareWhatsApp) {
-                            PdfAndWhatsAppHelper.sendWarrantyToWhatsApp(
+                        when (target) {
+                            PdfTarget.WHATSAPP -> PdfAndWhatsAppHelper.sendWarrantyToWhatsApp(
                                 context = context,
                                 warranty = createdWarranty,
                                 businessProfile = currentBusinessProfile,
                                 exportResult = export
                             )
-                        } else {
-                            viewModel.showMessage("Warranty Certificate PDF saved to ${export.savedToDownloadsPath}")
-                            PdfAndWhatsAppHelper.openOrSharePdf(context, export)
+                            PdfTarget.OTHER_APPS -> PdfAndWhatsAppHelper.sharePdf(
+                                context = context,
+                                exportResult = export,
+                                subject = "Warranty Certificate ${createdWarranty.certificateNumber}",
+                                email = createdWarranty.customerEmail
+                            )
+                            PdfTarget.DOWNLOAD -> {
+                                viewModel.showMessage("Warranty Certificate PDF saved to ${export.savedToDownloadsPath}")
+                                PdfAndWhatsAppHelper.openOrSharePdf(context, export)
+                            }
                         }
                     }.onFailure { err ->
-                        val action = if (shareWhatsApp) "share warranty via WhatsApp" else "export warranty PDF"
+                        val action = if (target == PdfTarget.WHATSAPP) "share warranty via WhatsApp" else "export warranty PDF"
                         viewModel.showMessage(AppErrorHandler.mapException(err, action).userSummary)
                     }
                 }
+              }
             }
             WarrantyCertificatePreviewDialog(
                 warranty = createdWarranty,
                 businessProfile = currentBusinessProfile,
-                onDownloadPdf = { exportRootWarranty(false, false) },
-                onSendWhatsApp = { exportRootWarranty(false, true) },
-                onDownloadPdfWithPageMode = { fitOnePage -> exportRootWarranty(fitOnePage, false) },
-                onSendWhatsAppWithPageMode = { fitOnePage -> exportRootWarranty(fitOnePage, true) },
+                onDownloadPdf = { exportRootWarranty(false, PdfTarget.DOWNLOAD) },
+                onSendWhatsApp = { exportRootWarranty(false, PdfTarget.WHATSAPP) },
+                onDownloadPdfWithPageMode = { fitOnePage -> exportRootWarranty(fitOnePage, PdfTarget.DOWNLOAD) },
+                onSendWhatsAppWithPageMode = { fitOnePage -> exportRootWarranty(fitOnePage, PdfTarget.WHATSAPP) },
+                onShare = { fitOnePage -> exportRootWarranty(fitOnePage, PdfTarget.OTHER_APPS) },
                 onDismiss = { newlyCreatedWarrantyPreview = null },
                 useDialogWindow = false,
                 quotations = quotationsList,

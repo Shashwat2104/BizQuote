@@ -3,23 +3,31 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.BackupMetadataHelper
 import com.example.data.BizQuoteRepository
 import com.example.data.BusinessProfile
 import com.example.data.CloudBackupSnapshot
 import com.example.data.Customer
+import com.example.data.DashboardStats
 import com.example.data.EntitlementSummary
+import com.example.data.FirestoreQueryDefaults
 import com.example.data.MonthlyUsageRecord
+import com.example.data.PaginationUiState
 import com.example.data.Product
 import com.example.data.Quotation
 import com.example.data.QuotaPolicyHelper
 import com.example.data.RazorpayPayment
 import com.example.data.TermCondition
 import com.example.data.UiState
+import com.example.data.UserPreferencesStore
 import com.example.data.WarrantyCertificate
 import com.example.data.WarrantyEditDraft
 import com.example.data.WarrantyInvoiceResolver
 import com.example.data.WarrantyMonthlyUsageRecord
 import com.example.data.WarrantyTerm
+import com.example.data.mergeHeadAndOlderPages
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.example.ui.screens.RazorpayCheckoutUiState
 import com.example.util.AppErrorHandler
 import com.example.util.DataBackupHelper
@@ -29,6 +37,7 @@ import com.example.util.RazorpayCheckoutPayload
 import com.example.util.RazorpayOrderResponse
 import com.example.util.RazorpayPaymentClient
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -58,6 +67,22 @@ data class PaymentFlowTimings(
     val lastUpdatedAtMs: Long = 0L
 )
 
+/**
+ * Tracks which Firestore collections are currently needed by visible screens/builders/dialogs.
+ * Collections not needed by the active screen automatically detach their listeners after
+ * `STOP_TIMEOUT_MILLIS` to minimize unnecessary reads and network traffic.
+ */
+data class FirestoreDemand(
+    val quotations: Boolean = true,
+    val warranties: Boolean = false,
+    val customers: Boolean = false,
+    val products: Boolean = false,
+    val terms: Boolean = false,
+    val warrantyTerms: Boolean = false,
+    val payments: Boolean = false,
+    val backups: Boolean = false
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class BizQuoteViewModel(
     private val repository: BizQuoteRepository,
@@ -66,6 +91,11 @@ class BizQuoteViewModel(
     private val paymentClient: RazorpayPaymentClient = RazorpayPaymentClient(),
     private val idTokenProvider: suspend () -> String = {
         Firebase.auth.currentUser?.getIdToken(false)?.await()?.token.orEmpty()
+    },
+    private val clearLocalUserData: () -> Unit = {
+        val appContext = FirebaseApp.getInstance().applicationContext
+        UserPreferencesStore(appContext).clearUser(currentUserId)
+        DataBackupHelper.deleteLocalBackups(appContext, currentUserId)
     }
 ) : ViewModel() {
 
@@ -98,6 +128,10 @@ class BizQuoteViewModel(
     private var activeCheckoutPlanKey: String? = null
     private val verifiedPaymentIds = mutableSetOf<String>()
 
+    // Key of the last quotation create that did not succeed. The same content sent again is a retry
+    // and reuses the key; changed content is a new request, or the server would return the old version.
+    private var pendingQuotationCreate: Pair<Quotation, String>? = null
+
     // Explicitly gated to false BEFORE Firebase.auth.signOut() so Firestore listeners detach cleanly
     // instead of firing terminal PERMISSION_DENIED errors into cached StateFlows.
     private val _isSessionActive = MutableStateFlow(true)
@@ -105,6 +139,31 @@ class BizQuoteViewModel(
 
     // Incrementing this counter cleanly re-subscribes all live Firestore streams when user taps Retry.
     private val _retryTrigger = MutableStateFlow(0)
+
+    private val _demand = MutableStateFlow(FirestoreDemand())
+    fun updateFirestoreDemand(demand: FirestoreDemand) {
+        if (_demand.value != demand) {
+            _demand.value = demand
+        }
+    }
+
+    private fun demandStream(selector: (FirestoreDemand) -> Boolean): Flow<Pair<Boolean, Int>> =
+        combine(_isSessionActive, _retryTrigger, _demand.map(selector)) { active, retry, needed ->
+            (active && needed) to retry
+        }
+
+    // Cursor pagination backing state for Quotations (preserves live head page + loaded older pages)
+    private val _olderQuotations = MutableStateFlow<List<Quotation>>(emptyList())
+    private val _quotationsPagination = MutableStateFlow(PaginationUiState())
+    val quotationsPaginationState: StateFlow<PaginationUiState> = _quotationsPagination.asStateFlow()
+    private var quotationsCursor: DocumentSnapshot? = null
+    private var quotationsHeadLoaded = false
+
+    // Cursor pagination backing state for Warranties
+    private val _olderWarranties = MutableStateFlow<List<WarrantyCertificate>>(emptyList())
+    private val _warrantiesPagination = MutableStateFlow(PaginationUiState())
+    val warrantiesPaginationState: StateFlow<PaginationUiState> = _warrantiesPagination.asStateFlow()
+    private var warrantiesCursor: DocumentSnapshot? = null
 
     private val streamControl: Flow<Pair<Boolean, Int>> = combine(_isSessionActive, _retryTrigger) { active, retry ->
         active to retry
@@ -127,6 +186,7 @@ class BizQuoteViewModel(
         lastActiveOrderId = null
         activeCheckoutRef = null
         activeCheckoutPlanKey = null
+        pendingQuotationCreate = null
         verifiedPaymentIds.clear()
         _checkoutUiState.value = RazorpayCheckoutUiState.Idle
     }
@@ -143,6 +203,13 @@ class BizQuoteViewModel(
     fun retryDataSync() {
         permissionRecoveryAttempted.set(false)
         _isSessionActive.value = true
+        _olderQuotations.value = emptyList()
+        _olderWarranties.value = emptyList()
+        quotationsCursor = null
+        warrantiesCursor = null
+        quotationsHeadLoaded = false
+        _quotationsPagination.value = PaginationUiState()
+        _warrantiesPagination.value = PaginationUiState()
         _retryTrigger.value += 1
         refreshEntitlementsFromServer(silent = true)
         _statusMessage.value = "Reconnecting and refreshing your workspace..."
@@ -235,8 +302,25 @@ class BizQuoteViewModel(
             initialValue = UiState.Loading
         )
 
-    val customersState: StateFlow<UiState<List<Customer>>> =
+    val dashboardStatsState: StateFlow<DashboardStats?> =
         streamControl.flatMapLatest { (active, _) ->
+            if (!active) return@flatMapLatest emptyFlow()
+            repository.observeDashboardStats(currentUserId)
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    emit(null)
+                }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null
+        )
+
+    val customersState: StateFlow<UiState<List<Customer>>> =
+        demandStream { it.customers }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
             repository.observeCustomers(currentUserId)
                 .map<List<Customer>, UiState<List<Customer>>> { UiState.Success(it) }
@@ -256,7 +340,7 @@ class BizQuoteViewModel(
         )
 
     val productsState: StateFlow<UiState<List<Product>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.products }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
             repository.observeProducts(currentUserId)
                 .map<List<Product>, UiState<List<Product>>> { UiState.Success(it) }
@@ -276,7 +360,7 @@ class BizQuoteViewModel(
         )
 
     val termsState: StateFlow<UiState<List<TermCondition>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.terms }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
             repository.observeTerms(currentUserId)
                 .map<List<TermCondition>, UiState<List<TermCondition>>> { UiState.Success(it) }
@@ -295,28 +379,111 @@ class BizQuoteViewModel(
             initialValue = UiState.Loading
         )
 
+    private val quotationComparator = compareByDescending<Quotation> { it.createdAt ?: Timestamp(0, 0) }
+    private val warrantyComparator = compareByDescending<WarrantyCertificate> { it.createdAt ?: Timestamp(0, 0) }
+
     val quotationsState: StateFlow<UiState<List<Quotation>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.quotations }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
-            repository.observeQuotations(currentUserId)
-                .map<List<Quotation>, UiState<List<Quotation>>> { UiState.Success(it) }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    if (tryRecoverFromPermissionDenied(firestoreError)) return@catch
-                    val mapped = AppErrorHandler.mapException(firestoreError ?: error, "load quotations")
-                    emit(UiState.Error(mapped.userSummary))
+            combine(
+                repository.observeQuotations(currentUserId, FirestoreQueryDefaults.QUOTATIONS_PAGE_SIZE),
+                _olderQuotations
+            ) { liveHead, older ->
+                if (!quotationsHeadLoaded && _olderQuotations.value.isEmpty()) {
+                    quotationsHeadLoaded = true
+                    val hasMore = liveHead.size >= FirestoreQueryDefaults.QUOTATIONS_PAGE_SIZE
+                    _quotationsPagination.value = _quotationsPagination.value.copy(hasMore = hasMore)
                 }
+                val merged = mergeHeadAndOlderPages(
+                    liveHead = liveHead,
+                    olderPages = older,
+                    idSelector = { it.id },
+                    sortComparator = quotationComparator
+                )
+                UiState.Success(merged) as UiState<List<Quotation>>
+            }.catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                if (tryRecoverFromPermissionDenied(firestoreError)) return@catch
+                val mapped = AppErrorHandler.mapException(firestoreError ?: error, "load quotations")
+                emit(UiState.Error(mapped.userSummary))
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = UiState.Loading
         )
 
+    fun loadMoreQuotations() {
+        val current = _quotationsPagination.value
+        if (current.isLoadingMore || !current.hasMore) return
+        viewModelScope.launch {
+            _quotationsPagination.value = current.copy(isLoadingMore = true, loadMoreError = null)
+            // First cursor fetch establishes the DocumentSnapshot boundary if we only had live head items.
+            val res = if (quotationsCursor == null) {
+                val headPage = repository.fetchQuotationsPage(
+                    userId = currentUserId,
+                    pageSize = FirestoreQueryDefaults.QUOTATIONS_PAGE_SIZE,
+                    startAfterDoc = null
+                )
+                val first = headPage.getOrNull()
+                if (first != null && first.hasMore && first.lastVisible != null) {
+                    quotationsCursor = first.lastVisible
+                    repository.fetchQuotationsPage(
+                        userId = currentUserId,
+                        pageSize = FirestoreQueryDefaults.QUOTATIONS_PAGE_SIZE,
+                        startAfterDoc = quotationsCursor
+                    )
+                } else {
+                    headPage
+                }
+            } else {
+                repository.fetchQuotationsPage(
+                    userId = currentUserId,
+                    pageSize = FirestoreQueryDefaults.QUOTATIONS_PAGE_SIZE,
+                    startAfterDoc = quotationsCursor
+                )
+            }
+            res.onSuccess { page ->
+                quotationsCursor = page.lastVisible ?: quotationsCursor
+                val existing = _olderQuotations.value
+                val existingIds = existing.map { it.id }.toSet()
+                val appended = page.items.filterNot { it.id in existingIds }
+                _olderQuotations.value = existing + appended
+                _quotationsPagination.value = PaginationUiState(
+                    isLoadingMore = false,
+                    hasMore = page.hasMore && page.items.isNotEmpty(),
+                    loadMoreError = null
+                )
+            }.onFailure { err ->
+                val mapped = AppErrorHandler.mapException(err, "load older quotations")
+                _quotationsPagination.value = current.copy(
+                    isLoadingMore = false,
+                    loadMoreError = mapped.userSummary
+                )
+            }
+        }
+    }
+
+    fun exportAllQuotationsForCsv(
+        onReady: (List<Quotation>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = repository.fetchAllQuotationsForExport(currentUserId)
+            _isBusy.value = false
+            res.onSuccess(onReady).onFailure { err ->
+                val mapped = AppErrorHandler.mapException(err, "export quotations")
+                onError(mapped.userSummary)
+            }
+        }
+    }
+
     val paymentsState: StateFlow<UiState<List<RazorpayPayment>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.payments }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
             repository.observePayments(currentUserId)
                 .map<List<RazorpayPayment>, UiState<List<RazorpayPayment>>> { UiState.Success(it) }
@@ -336,7 +503,7 @@ class BizQuoteViewModel(
         )
 
     val cloudBackupsState: StateFlow<UiState<List<CloudBackupSnapshot>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.backups }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
             repository.observeCloudBackups(currentUserId)
                 .map<List<CloudBackupSnapshot>, UiState<List<CloudBackupSnapshot>>> { UiState.Success(it) }
@@ -374,7 +541,7 @@ class BizQuoteViewModel(
         )
 
     val warrantyTermsState: StateFlow<UiState<List<WarrantyTerm>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.warrantyTerms }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
             repository.observeWarrantyTerms(currentUserId)
                 .map<List<WarrantyTerm>, UiState<List<WarrantyTerm>>> { UiState.Success(it) }
@@ -394,19 +561,33 @@ class BizQuoteViewModel(
         )
 
     val warrantiesState: StateFlow<UiState<List<WarrantyCertificate>>> =
-        streamControl.flatMapLatest { (active, _) ->
+        demandStream { it.warranties }.flatMapLatest { (active, _) ->
             if (!active) return@flatMapLatest emptyFlow()
-            repository.observeWarranties(currentUserId)
-                .map<List<WarrantyCertificate>, UiState<List<WarrantyCertificate>>> { UiState.Success(it) }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    if (tryRecoverFromPermissionDenied(firestoreError)) return@catch
-                    val mapped = AppErrorHandler.mapException(firestoreError ?: error, "load warranty certificates")
-                    emit(UiState.Error(mapped.userSummary))
+            combine(
+                repository.observeWarranties(currentUserId, FirestoreQueryDefaults.WARRANTIES_PAGE_SIZE),
+                _olderWarranties
+            ) { liveHead, older ->
+                if (_olderWarranties.value.isEmpty()) {
+                    _warrantiesPagination.value = _warrantiesPagination.value.copy(
+                        hasMore = liveHead.size >= FirestoreQueryDefaults.WARRANTIES_PAGE_SIZE
+                    )
                 }
+                val merged = mergeHeadAndOlderPages(
+                    liveHead = liveHead,
+                    olderPages = older,
+                    idSelector = { it.id },
+                    sortComparator = warrantyComparator
+                )
+                UiState.Success(merged) as UiState<List<WarrantyCertificate>>
+            }.catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                if (tryRecoverFromPermissionDenied(firestoreError)) return@catch
+                val mapped = AppErrorHandler.mapException(firestoreError ?: error, "load warranty certificates")
+                emit(UiState.Error(mapped.userSummary))
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -528,12 +709,26 @@ class BizQuoteViewModel(
         _statusMessage.value = msg
     }
 
+    private fun rejectIfBusy(onError: (String) -> Unit = {}): Boolean {
+        if (!_isBusy.value) return false
+        _statusMessage.value = BUSY_MESSAGE
+        onError(BUSY_MESSAGE)
+        return true
+    }
+
     fun saveBusinessProfile(
         profile: BusinessProfile,
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
+        // A form that opened before the profile loaded is blank, and a save would overwrite the real profile
+        if (businessProfileState.value !is UiState.Success) {
+            val msg = "Your business profile has not loaded yet. Check your internet connection, tap Retry, and save again."
+            _statusMessage.value = msg
+            onError(msg)
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.saveBusinessProfile(currentUserId, profile)
@@ -554,7 +749,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.saveCustomer(currentUserId, customer)
@@ -575,7 +770,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.deleteCustomer(currentUserId, customerId)
@@ -596,7 +791,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.saveProduct(currentUserId, product)
@@ -617,7 +812,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.deleteProduct(currentUserId, productId)
@@ -638,7 +833,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.saveTerm(currentUserId, term)
@@ -659,7 +854,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.deleteTerm(currentUserId, termId)
@@ -683,7 +878,7 @@ class BizQuoteViewModel(
         term: WarrantyTerm,
         onDone: (Boolean) -> Unit = {}
     ) {
-        if (_isBusy.value) {
+        if (rejectIfBusy()) {
             onDone(false)
             return
         }
@@ -726,7 +921,7 @@ class BizQuoteViewModel(
     }
 
     fun seedDefaultWarrantyTerms() {
-        if (_isBusy.value) return
+        if (rejectIfBusy()) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.seedDefaultWarrantyTerms(currentUserId)
@@ -747,7 +942,10 @@ class BizQuoteViewModel(
         selectedCustomer: Customer?,
         onCreated: (WarrantyCertificate) -> Unit = {}
     ) {
-        if (_isSubmittingWarranty.value) return
+        if (_isSubmittingWarranty.value) {
+            _statusMessage.value = BUSY_MESSAGE
+            return
+        }
         viewModelScope.launch {
             _isSubmittingWarranty.value = true
             _warrantySubmitError.value = null
@@ -833,7 +1031,10 @@ class BizQuoteViewModel(
         draft: WarrantyEditDraft,
         onUpdated: (WarrantyCertificate) -> Unit = {}
     ) {
-        if (_isSubmittingWarranty.value) return
+        if (_isSubmittingWarranty.value) {
+            _statusMessage.value = BUSY_MESSAGE
+            return
+        }
         if (existingWarranty.id.isBlank()) {
             val msg = "Cannot edit this warranty certificate because its record ID is missing."
             _warrantySubmitError.value = msg
@@ -945,18 +1146,40 @@ class BizQuoteViewModel(
         }
     }
 
+    /**
+     * Fills the fields that the editor does not own, so an edit never resets them: payment fields come
+     * from the stored record, and a missing GSTIN comes from the customer. The stored GSTIN is used only when
+     * the customer record no longer exists, so a GSTIN that was cleared on the customer stays cleared.
+     */
+    private fun withStoredFields(quotation: Quotation): Quotation {
+        val stored = (quotationsState.value as? UiState.Success)?.data
+            ?.firstOrNull { quotation.id.isNotBlank() && it.id == quotation.id }
+        val customer = (customersState.value as? UiState.Success)?.data
+            ?.firstOrNull { it.id == quotation.customerId }
+        val storedTaxId = stored?.takeIf { it.customerId == quotation.customerId }?.customerTaxId.orEmpty()
+        return quotation.copy(
+            customerTaxId = quotation.customerTaxId.ifBlank { customer?.taxId ?: storedTaxId }.trim(),
+            amountReceived = stored?.amountReceived ?: quotation.amountReceived,
+            dueDate = stored?.dueDate ?: quotation.dueDate
+        )
+    }
+
+    /** True when [quotation] is the unchanged content of a create that failed, so it reuses the same idempotency key. */
+    fun isRetryOfFailedCreate(quotation: Quotation): Boolean =
+        quotation.id.isBlank() && pendingQuotationCreate?.first == quotation
+
     fun saveQuotation(
         quotation: Quotation,
         onSaved: (Quotation) -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         val isEditing = quotation.id.isNotBlank()
         viewModelScope.launch {
             _isBusy.value = true
             if (isEditing) {
                 // Editing an existing quotation never consumes monthly free quota or purchased credits
-                val result = repository.saveQuotation(currentUserId, quotation)
+                val result = repository.saveQuotation(currentUserId, withStoredFields(quotation))
                 _isBusy.value = false
                 result.onSuccess { savedQuote ->
                     _statusMessage.value = "Quotation ${savedQuote.quoteNumber} updated!"
@@ -976,9 +1199,17 @@ class BizQuoteViewModel(
                     onError(msg)
                     return@launch
                 }
-                val result = paymentClient.createAuthorizedQuotation(idToken, quotation)
+                val idempotencyKey = pendingQuotationCreate?.takeIf { it.first == quotation }?.second
+                    ?: "qt_${UUID.randomUUID().toString().replace("-", "").take(24)}"
+                pendingQuotationCreate = quotation to idempotencyKey
+                val result = paymentClient.createAuthorizedQuotation(
+                    firebaseIdToken = idToken,
+                    quotation = withStoredFields(quotation),
+                    idempotencyKey = idempotencyKey
+                )
                 _isBusy.value = false
                 result.onSuccess { response ->
+                    pendingQuotationCreate = null
                     _serverEntitlementState.value = response.entitlement
                     _statusMessage.value = when {
                         response.quotation.status == "DRAFT" ->
@@ -1019,10 +1250,12 @@ class BizQuoteViewModel(
         invoiceNumber: String,
         invoiceDate: String,
         invoiceTerms: List<String>,
+        dueDate: String = "",
+        customerTaxId: String? = null,
         onConverted: (Quotation) -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.convertQuotationToInvoice(
@@ -1030,7 +1263,9 @@ class BizQuoteViewModel(
                 quotation = quotation,
                 invoiceNumber = invoiceNumber,
                 invoiceDate = invoiceDate,
-                invoiceTerms = invoiceTerms
+                invoiceTerms = invoiceTerms,
+                dueDate = dueDate,
+                customerTaxId = customerTaxId
             )
             _isBusy.value = false
             result.onSuccess { updatedQuote ->
@@ -1045,6 +1280,59 @@ class BizQuoteViewModel(
                 val mapped = AppErrorHandler.mapException(err, "convert quotation to invoice")
                 _statusMessage.value = mapped.userSummary
                 onError(mapped.userSummary)
+            }
+        }
+    }
+
+    /** [amountReceived] is the total received so far. A blank [dueDate] removes the due date. */
+    fun recordPayment(
+        quotationId: String,
+        amountReceived: Double,
+        dueDate: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (rejectIfBusy(onError)) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = repository.recordPayment(currentUserId, quotationId, amountReceived, dueDate)
+            _isBusy.value = false
+            result.onSuccess {
+                _statusMessage.value = "Payment details saved."
+                onSuccess()
+            }.onFailure { err ->
+                val mapped = AppErrorHandler.mapException(err, "save payment details")
+                _statusMessage.value = mapped.userSummary
+                onError(mapped.userSummary)
+            }
+        }
+    }
+
+    /**
+     * Deletes the account on the server, then stops the listeners and removes this user's local data.
+     * The caller must sign out in [onSuccess].
+     */
+    fun deleteAccount(onSuccess: () -> Unit, onError: (String) -> Unit) {
+        if (rejectIfBusy(onError)) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val idToken = runCatching { idTokenProvider() }.getOrDefault("")
+            val result = paymentClient.deleteAccount(idToken)
+            _isBusy.value = false
+            result.onSuccess {
+                prepareForSignOut()
+                runCatching { clearLocalUserData() }
+                    .onFailure { err -> Log.w(TAG, "Local data cleanup failed: ${err.message}") }
+                onSuccess()
+            }.onFailure { err ->
+                val apiErr = err as? RazorpayApiException
+                val msg = if (apiErr?.errorCode == "ROUTE_NOT_FOUND") {
+                    "Account deletion is not available yet. Contact support to delete your account."
+                } else {
+                    apiErr?.message ?: AppErrorHandler.mapException(err, "delete your account").userSummary
+                }
+                _statusMessage.value = msg
+                onError(msg)
             }
         }
     }
@@ -1410,8 +1698,13 @@ class BizQuoteViewModel(
         }
     }
 
-    fun updateQuotationStatus(quotationId: String, status: String) {
-        if (_isBusy.value) return
+    fun updateQuotationStatus(
+        quotationId: String,
+        status: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.updateQuotationStatus(currentUserId, quotationId, status)
@@ -1426,9 +1719,11 @@ class BizQuoteViewModel(
                     else -> status.lowercase().replaceFirstChar { it.titlecase() }
                 }
                 _statusMessage.value = "Status updated to $friendlyStatus."
+                onSuccess()
             }.onFailure { err ->
                 val mapped = AppErrorHandler.mapException(err, "update quotation status")
                 _statusMessage.value = mapped.userSummary
+                onError(mapped.userSummary)
             }
         }
     }
@@ -1438,7 +1733,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.deleteQuotation(currentUserId, quotationId)
@@ -1455,7 +1750,7 @@ class BizQuoteViewModel(
     }
 
     fun seedStarterData() {
-        if (_isBusy.value) return
+        if (rejectIfBusy()) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.seedStarterData(currentUserId)
@@ -1476,9 +1771,20 @@ class BizQuoteViewModel(
         products: List<Product>,
         terms: List<TermCondition>,
         quotations: List<Quotation>,
-        onSuccess: () -> Unit = {}
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
+        // A list that failed to load arrives here as empty, and the backup would miss that data
+        val warrantyTerms = (warrantyTermsState.value as? UiState.Success)?.data
+        val isLoaded = listOf(businessProfileState, customersState, productsState, termsState, quotationsState)
+            .all { it.value is UiState.Success<*> }
+        if (!isLoaded || warrantyTerms == null) {
+            val msg = "Your data has not finished loading, so no backup was made. Wait a moment or tap Retry, then back up again."
+            _statusMessage.value = msg
+            onError(msg)
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.createCloudBackupSnapshot(
@@ -1488,16 +1794,39 @@ class BizQuoteViewModel(
                 customers = customers,
                 products = products,
                 terms = terms,
-                quotations = quotations
+                quotations = quotations,
+                warrantyTerms = warrantyTerms
             )
             _isBusy.value = false
             result.onSuccess { snap ->
-                _statusMessage.value = "Cloud Backup '${snap.backupLabel}' saved (${snap.customersCount} customers, ${snap.productsCount} products, ${snap.quotationsCount} quotes)!"
+                val imagesLeftOut = businessProfile != null &&
+                    (businessProfile.hasHeaderOrFooter() ||
+                        businessProfile.logoBase64.isNotBlank() ||
+                        businessProfile.signatureBase64.isNotBlank()) &&
+                    BackupMetadataHelper.areImagesLeftOut(snap)
+                val imageNote = if (imagesLeftOut) " Logo, signature, header and footer images did not fit and are not in this backup." else ""
+                _statusMessage.value = "Cloud Backup '${snap.backupLabel}' saved (${snap.customersCount} customers, ${snap.productsCount} products, ${snap.quotationsCount} quotes)!$imageNote"
                 onSuccess()
             }.onFailure { err ->
                 val mapped = AppErrorHandler.mapException(err, "create cloud backup")
                 _statusMessage.value = mapped.userSummary
+                onError(mapped.userSummary)
             }
+        }
+    }
+
+    fun fetchCloudBackupPayload(
+        snapshot: CloudBackupSnapshot,
+        onLoaded: (String) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            repository.fetchCloudBackupPayload(currentUserId, snapshot)
+                .onSuccess(onLoaded)
+                .onFailure { err ->
+                    val mapped = AppErrorHandler.mapException(err, "download cloud backup snapshot")
+                    onError(mapped.userSummary)
+                }
         }
     }
 
@@ -1506,7 +1835,7 @@ class BizQuoteViewModel(
         onSuccess: () -> Unit = {},
         onError: (String) -> Unit = {}
     ) {
-        if (_isBusy.value) return
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = repository.deleteCloudBackupSnapshot(currentUserId, backupId)
@@ -1522,8 +1851,13 @@ class BizQuoteViewModel(
         }
     }
 
-    fun restoreFromJsonString(jsonString: String, onSuccess: () -> Unit = {}) {
-        if (_isBusy.value) return
+    /** A restore with failed records calls [onError] with the full summary, because it is not complete. */
+    fun restoreFromJsonString(
+        jsonString: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (rejectIfBusy(onError)) return
         viewModelScope.launch {
             _isBusy.value = true
             val parsed = DataBackupHelper.parseWorkspaceFromJson(jsonString, currentUserId)
@@ -1541,18 +1875,26 @@ class BizQuoteViewModel(
                     }
                 )
                 _isBusy.value = false
-                restoreRes.onSuccess { summary ->
+                restoreRes.onSuccess { outcome ->
                     refreshEntitlementsFromServer(silent = true)
-                    _statusMessage.value = "Backup Restored Successfully! $summary"
-                    onSuccess()
+                    if (outcome.failedCount == 0) {
+                        _statusMessage.value = "Backup Restored Successfully! ${outcome.summary}"
+                        onSuccess()
+                    } else {
+                        val msg = "Backup restored only in part. ${outcome.summary}"
+                        _statusMessage.value = msg
+                        onError(msg)
+                    }
                 }.onFailure { err ->
                     val mapped = AppErrorHandler.mapException(err, "restore backup data")
                     _statusMessage.value = mapped.userSummary
+                    onError(mapped.userSummary)
                 }
             }.onFailure { err ->
                 _isBusy.value = false
                 val mapped = AppErrorHandler.mapException(err, "read backup JSON file")
                 _statusMessage.value = mapped.userSummary
+                onError(mapped.userSummary)
             }
         }
     }
@@ -1560,5 +1902,6 @@ class BizQuoteViewModel(
     private companion object {
         const val TAG = "BizQuoteVM"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val BUSY_MESSAGE = "Another save is in progress. Try again in a moment."
     }
 }

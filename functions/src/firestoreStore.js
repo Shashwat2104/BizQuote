@@ -1,7 +1,7 @@
 "use strict";
 
 const { FieldValue } = require("firebase-admin/firestore");
-const { PLAN_MONTHLY_PREMIUM, PLAN_PER_QUOTATION } = require("./paymentService");
+const { PLAN_MONTHLY_PREMIUM, PLAN_PER_QUOTATION, PaymentHttpError } = require("./paymentService");
 const {
   FREE_MONTHLY_QUOTA,
   FREE_MONTHLY_WARRANTY_QUOTA,
@@ -17,8 +17,16 @@ const {
  * - Razorpay webhook idempotency deduplication
  * - Transactional entitlement grants (Premium membership + non-expiring credit grants)
  * - Transactional quotation creation with atomic quota consumption & usage history
+ * - Account deletion (payment records are kept)
  */
 function createFirestorePaymentStore(db) {
+  // An ID token stays valid for up to an hour after its account is deleted.
+  async function assertAccountActive(uid) {
+    if ((await db.collection("deleted_accounts").doc(uid).get()).exists) {
+      throw new PaymentHttpError(409, "ACCOUNT_DELETED", "This account is deleted. Please sign in again.");
+    }
+  }
+
   return {
     async createOrderRecord(uid, orderId, orderData) {
       const paymentRef = db.collection("users").doc(uid).collection("payments").doc(orderId);
@@ -139,9 +147,14 @@ function createFirestorePaymentStore(db) {
       const paymentRef = db.collection("users").doc(uid).collection("payments").doc(orderId);
       const userRef = db.collection("users").doc(uid);
       const creditGrantRef = db.collection("users").doc(uid).collection("credit_grants").doc(orderId);
+      const deletedAccountRef = db.collection("deleted_accounts").doc(uid);
 
       return db.runTransaction(async (tx) => {
-        const [paySnap, userSnap] = await Promise.all([tx.get(paymentRef), tx.get(userRef)]);
+        const [paySnap, userSnap, deletedAccountSnap] = await Promise.all([
+          tx.get(paymentRef),
+          tx.get(userRef),
+          tx.get(deletedAccountRef),
+        ]);
         if (!paySnap.exists) {
           throw new Error("Order missing inside transaction");
         }
@@ -163,7 +176,29 @@ function createFirestorePaymentStore(db) {
             paidQuotationCredits: existingRemaining,
             purchasedCreditsTotal: existingTotal,
             purchasedCreditsConsumed: existingConsumed,
-            entitlementGrantStatus: "GRANTED",
+            entitlementGrantStatus: order.entitlementGrantStatus || "GRANTED",
+          };
+        }
+
+        // Deleted or deleting account: keep the payment record, but do not grant or recreate a profile.
+        if (deletedAccountSnap.exists) {
+          tx.update(paymentRef, {
+            status: "VERIFIED",
+            entitlementGrantStatus: "ACCOUNT_DELETED",
+            razorpayPaymentId: String(paymentId).slice(0, 80),
+            providerStatus: String(providerStatus || "captured").slice(0, 40),
+            verifiedAtMillis: nowMillis,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+          return {
+            alreadyProcessed: false,
+            subscriptionPlan: "FREE",
+            subscriptionStartedAtMillis: 0,
+            subscriptionExpiresAtMillis: 0,
+            paidQuotationCredits: 0,
+            purchasedCreditsTotal: 0,
+            purchasedCreditsConsumed: 0,
+            entitlementGrantStatus: "ACCOUNT_DELETED",
           };
         }
 
@@ -285,23 +320,77 @@ function createFirestorePaymentStore(db) {
       period,
       nowMillis,
       freeQuotaLimit = FREE_MONTHLY_QUOTA,
+      idempotencyKey = "",
     }) {
       const userRef = db.collection("users").doc(uid);
       const usageRef = userRef.collection("monthly_usage").doc(period.periodId);
       const warrantyUsageRef = userRef.collection("warranty_monthly_usage").doc(period.periodId);
       const quotationsCol = userRef.collection("quotations");
+      const quotationSummariesCol = userRef.collection("quotation_summaries");
+      const dashboardStatsRef = userRef.collection("dashboard_stats").doc("current");
       const creditGrantsCol = userRef.collection("credit_grants");
       const usageHistoryCol = userRef.collection("usage_history");
+      const cleanKey = String(idempotencyKey || "")
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 80);
+      const idempotencyRef = cleanKey ? usageHistoryCol.doc(cleanKey) : null;
+      const deletedAccountRef = db.collection("deleted_accounts").doc(uid);
 
       return db.runTransaction(async (tx) => {
-        const [userSnap, usageSnap, warrantyUsageSnap] = await Promise.all([
+        const reads = [
           tx.get(userRef),
           tx.get(usageRef),
           tx.get(warrantyUsageRef),
-        ]);
+          tx.get(deletedAccountRef),
+          tx.get(dashboardStatsRef),
+        ];
+        if (idempotencyRef) {
+          reads.push(tx.get(idempotencyRef));
+        }
+        const [
+          userSnap,
+          usageSnap,
+          warrantyUsageSnap,
+          deletedAccountSnap,
+          dashboardStatsSnap,
+          idempotencySnap,
+        ] = await Promise.all(reads);
+        if (deletedAccountSnap.exists) {
+          throw new PaymentHttpError(409, "ACCOUNT_DELETED", "This account is deleted. Please sign in again.");
+        }
         const userData = userSnap.exists ? userSnap.data() : {};
         const usageData = usageSnap.exists ? usageSnap.data() : {};
         const warrantyUsageData = warrantyUsageSnap.exists ? warrantyUsageSnap.data() : null;
+        const prevStats = dashboardStatsSnap && dashboardStatsSnap.exists ? dashboardStatsSnap.data() || {} : {};
+
+        // Idempotency guard: this submit key was already committed, so return that quotation without using quota
+        if (idempotencySnap && idempotencySnap.exists) {
+          const hist = idempotencySnap.data() || {};
+          const existingQuotationId = String(hist.quotationId || "");
+          const existingSnap = existingQuotationId
+            ? await tx.get(quotationsCol.doc(existingQuotationId))
+            : null;
+          const { createdAt, updatedAt, ...existingQuotation } =
+            existingSnap && existingSnap.exists ? existingSnap.data() : quotationData;
+          const entitlementType = String(hist.entitlementType || ENTITLEMENT_TYPE_FREE);
+          return {
+            allowed: true,
+            alreadyExisted: true,
+            entitlementTypeUsed: entitlementType,
+            quotation: {
+              ...existingQuotation,
+              id: existingQuotationId || cleanKey,
+              userId: uid,
+              entitlementType,
+              entitlementPeriodId: String(hist.periodId || period.periodId),
+              createdAtMillis: Number(hist.consumedAtMillis || nowMillis),
+            },
+            userData,
+            warrantyMonthlyUsage: warrantyUsageData,
+            monthlyUsage: usageSnap.exists ? usageData : null,
+          };
+        }
 
         const subscriptionPlan = String(userData.subscriptionPlan || "FREE").toUpperCase();
         const subscriptionExpiresAtMillis = Number(userData.subscriptionExpiresAtMillis || 0);
@@ -470,7 +559,53 @@ function createFirestorePaymentStore(db) {
         };
         tx.set(quotationRef, quotationDoc);
 
-        const usageHistoryRef = usageHistoryCol.doc();
+        // Maintain compact summary projection & dashboard aggregate atomically in the same transaction
+        const rawStatus = String(quotationData.status || "SENT").toUpperCase();
+        const invNo = String(quotationData.invoiceNumber || "").trim();
+        const resolvedStatus = invNo ? "INVOICED" : rawStatus;
+        const grandTotal = Number(quotationData.grandTotal || 0);
+        const amountReceived = Number(quotationData.amountReceived || 0);
+        const balanceDue = Math.max(0, grandTotal - amountReceived);
+        const isUnpaid = resolvedStatus === "INVOICED" && balanceDue > 0;
+
+        tx.set(quotationSummariesCol.doc(quotationRef.id), {
+          userId: uid,
+          quoteNumber: String(quotationData.quoteNumber || ""),
+          quoteNumberLower: String(quotationData.quoteNumber || "").trim().toLowerCase(),
+          invoiceNumber: invNo,
+          customerId: String(quotationData.customerId || ""),
+          customerName: String(quotationData.customerName || ""),
+          customerNameLower: String(quotationData.customerName || "").trim().toLowerCase(),
+          status: resolvedStatus,
+          grandTotal,
+          amountReceived,
+          balanceDue,
+          isUnpaid,
+          currency: "INR",
+          validUntil: String(quotationData.validUntil || ""),
+          dueDate: String(quotationData.dueDate || ""),
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        const nextStats = {
+          userId: uid,
+          totalCount: Math.max(0, Number(prevStats.totalCount || 0)) + 1,
+          draftCount: Math.max(0, Number(prevStats.draftCount || 0)) + (resolvedStatus === "DRAFT" ? 1 : 0),
+          sentCount: Math.max(0, Number(prevStats.sentCount || 0)) + (resolvedStatus === "SENT" ? 1 : 0),
+          acceptedCount: Math.max(0, Number(prevStats.acceptedCount || 0)) + (resolvedStatus === "ACCEPTED" ? 1 : 0),
+          invoicedCount: Math.max(0, Number(prevStats.invoicedCount || 0)) + (resolvedStatus === "INVOICED" ? 1 : 0),
+          unpaidCount: Math.max(0, Number(prevStats.unpaidCount || 0)) + (isUnpaid ? 1 : 0),
+          rejectedCount: Math.max(0, Number(prevStats.rejectedCount || 0)) + (resolvedStatus === "REJECTED" ? 1 : 0),
+          warrantiesCount: Math.max(0, Number(prevStats.warrantiesCount || 0)),
+          totalInvoiced: Number(prevStats.totalInvoiced || 0) + (resolvedStatus === "INVOICED" ? grandTotal : 0),
+          totalReceived: Number(prevStats.totalReceived || 0) + amountReceived,
+          totalOutstanding: Number(prevStats.totalOutstanding || 0) + (isUnpaid ? balanceDue : 0),
+          updatedAt: FieldValue.serverTimestamp(),
+        };
+        tx.set(dashboardStatsRef, nextStats, { merge: true });
+
+        const usageHistoryRef = idempotencyRef || usageHistoryCol.doc();
         tx.set(usageHistoryRef, {
           userId: uid,
           quotationId: quotationRef.id,
@@ -478,12 +613,14 @@ function createFirestorePaymentStore(db) {
           entitlementType: entitlementTypeUsed,
           periodId: period.periodId,
           creditGrantOrderId: consumedGrantOrderId,
+          idempotencyKey: cleanKey,
           consumedAtMillis: nowMillis,
           createdAt: FieldValue.serverTimestamp(),
         });
 
         return {
           allowed: true,
+          alreadyExisted: false,
           entitlementTypeUsed,
           quotation: {
             ...quotationData,
@@ -521,23 +658,40 @@ function createFirestorePaymentStore(db) {
       const warrantyUsageRef = userRef.collection("warranty_monthly_usage").doc(period.periodId);
       const warrantiesCol = userRef.collection("warranties");
       const warrantyHistoryCol = userRef.collection("warranty_usage_history");
+      const dashboardStatsRef = userRef.collection("dashboard_stats").doc("current");
       const cleanKey = String(idempotencyKey || "")
         .trim()
         .replace(/[^a-zA-Z0-9_-]/g, "")
         .slice(0, 80);
       const idempotencyRef = cleanKey ? warrantyHistoryCol.doc(cleanKey) : null;
+      const deletedAccountRef = db.collection("deleted_accounts").doc(uid);
 
       return db.runTransaction(async (tx) => {
-        const reads = [tx.get(userRef), tx.get(quoteUsageRef), tx.get(warrantyUsageRef)];
+        const reads = [
+          tx.get(userRef),
+          tx.get(quoteUsageRef),
+          tx.get(warrantyUsageRef),
+          tx.get(deletedAccountRef),
+          tx.get(dashboardStatsRef),
+        ];
         if (idempotencyRef) {
           reads.push(tx.get(idempotencyRef));
         }
-        const [userSnap, quoteUsageSnap, warrantyUsageSnap, idempotencySnap] = await Promise.all(
-          reads
-        );
+        const [
+          userSnap,
+          quoteUsageSnap,
+          warrantyUsageSnap,
+          deletedAccountSnap,
+          dashboardStatsSnap,
+          idempotencySnap,
+        ] = await Promise.all(reads);
+        if (deletedAccountSnap.exists) {
+          throw new PaymentHttpError(409, "ACCOUNT_DELETED", "This account is deleted. Please sign in again.");
+        }
         const userData = userSnap.exists ? userSnap.data() : {};
         const quoteUsageData = quoteUsageSnap.exists ? quoteUsageSnap.data() : null;
         const warrantyUsageData = warrantyUsageSnap.exists ? warrantyUsageSnap.data() : {};
+        const prevWarrantyStats = dashboardStatsSnap && dashboardStatsSnap.exists ? dashboardStatsSnap.data() || {} : {};
 
         // Idempotency guard: if this exact client submit key was already committed, return the existing certificate
         if (idempotencySnap && idempotencySnap.exists) {
@@ -662,6 +816,16 @@ function createFirestorePaymentStore(db) {
           consumedAtMillis: nowMillis,
           createdAt: FieldValue.serverTimestamp(),
         });
+
+        tx.set(
+          dashboardStatsRef,
+          {
+            userId: uid,
+            warrantiesCount: Math.max(0, Number(prevWarrantyStats.warrantiesCount || 0)) + 1,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
 
         return {
           allowed: true,
@@ -816,6 +980,30 @@ function createFirestorePaymentStore(db) {
         };
       });
     },
+
+    async deleteAccountData(uid) {
+      const userRef = db.collection("users").doc(uid);
+      const collections = await userRef.listCollections();
+      // Set the marker before deleting anything so concurrent writes see the account as deleted.
+      const markerBatch = db.batch();
+      markerBatch.set(db.collection("deleted_accounts").doc(uid), {
+        deletedAt: FieldValue.serverTimestamp(),
+      });
+      await markerBatch.commit();
+      for (const collection of collections) {
+        if (collection.id !== "payments") {
+          // Pages through the collection and deletes in batches; rejects if any delete fails.
+          await db.recursiveDelete(collection);
+        }
+      }
+      await userRef.delete();
+    },
+
+    async clearDeletedAccountMarker(uid) {
+      await db.collection("deleted_accounts").doc(uid).delete();
+    },
+
+    assertAccountActive,
 
     async recordWebhookEventIfNew(eventId, metadata) {
       const eventRef = db
