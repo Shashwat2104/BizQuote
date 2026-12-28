@@ -1,6 +1,5 @@
 package com.example.ui.viewmodel
 
-import com.example.BuildConfig
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -1346,13 +1345,6 @@ class BizQuoteViewModel(
         planType: String,
         quantity: Int = 1
     ) {
-        if (!BuildConfig.DEBUG) {
-            // Play build: plan purchase disabled, free limits/locks unchanged.
-            _checkoutUiState.value = RazorpayCheckoutUiState.Error(
-                message = "Plan purchase is not available in this version."
-            )
-            return
-        }
         val current = _checkoutUiState.value
         if (current is RazorpayCheckoutUiState.CreatingOrder ||
             current is RazorpayCheckoutUiState.ReadyToLaunch ||

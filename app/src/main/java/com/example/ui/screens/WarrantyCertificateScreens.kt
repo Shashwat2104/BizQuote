@@ -759,7 +759,7 @@ fun WarrantyCertificatesSection(
                                 .heightIn(min = 48.dp)
                                 .testTag("warranty_upgrade_button")
                         ) {
-                            Text(if (com.example.BuildConfig.DEBUG) "Upgrade" else "Plan Details", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                            Text("Upgrade", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         }
                     } else {
                         Button(
@@ -867,7 +867,7 @@ fun WarrantyCertificatesSection(
                                             text = if (entitlementSummary.canCreateWarranty) {
                                                 "Create Warranty Certificate"
                                             } else {
-                                                if (com.example.BuildConfig.DEBUG) "Upgrade to Monthly Premium" else "View Plan Details"
+                                                "Upgrade to Monthly Premium"
                                             },
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,

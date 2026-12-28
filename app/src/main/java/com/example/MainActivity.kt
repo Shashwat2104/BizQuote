@@ -484,12 +484,6 @@ fun BizQuoteAuthenticatedWorkspace(
         initialPlan: String = RazorpayPaymentClient.PLAN_MONTHLY_PREMIUM,
         source: String = "app"
     ) {
-        if (!BuildConfig.DEBUG) {
-            // Play build: purchase disabled, dialog shows plan usage only.
-            billingDialogInitialPlan = initialPlan
-            showRazorpayBillingDialog = true
-            return
-        }
         AdsManager.noteExternalIntent()
         // Warm Razorpay Checkout SDK + serverless backend TLS/cold-start before user taps Pay
         RazorpayPaymentClient.preloadCheckout(context.applicationContext)

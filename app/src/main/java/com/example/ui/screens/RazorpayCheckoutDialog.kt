@@ -59,9 +59,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.res.stringResource
-import com.example.BuildConfig
-import com.example.R
 import com.example.data.BusinessProfile
 import com.example.data.EntitlementSummary
 import com.example.data.QuotaPolicyHelper
@@ -249,7 +246,6 @@ fun BillingPlanSummaryCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = when {
-                        !BuildConfig.DEBUG -> "View Plan Details"
                         isPremiumActive -> "Extend Premium or Buy Credits"
                         entitlementSummary.isPremiumExpired -> "Renew Premium or Buy Credits"
                         else -> "Explore Plans & Upgrade"
@@ -338,34 +334,6 @@ fun RazorpayPlansAndCheckoutDialog(
     onResetState: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    if (!BuildConfig.DEBUG) {
-        // Play build: plan purchase disabled. Show usage only, no pricing/Pay/checkout.
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.plan_purchase_unavailable_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.plan_purchase_unavailable_message))
-                    Text(
-                        "Quotations this month: ${entitlementSummary.monthlyFreeUsed} / ${entitlementSummary.monthlyFreeAllowance} free used" +
-                            if (entitlementSummary.purchasedCreditsRemaining > 0)
-                                ", ${entitlementSummary.purchasedCreditsRemaining} credit(s) remaining" else ""
-                    )
-                    Text(
-                        "Warranties this month: ${entitlementSummary.warrantyFreeUsed} / ${entitlementSummary.warrantyFreeAllowance} free used"
-                    )
-                    if (entitlementSummary.isPremiumActive) {
-                        Text("Premium active: ${entitlementSummary.premiumRemainingDays} day(s) left")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) { Text("OK") }
-            },
-            modifier = Modifier.testTag("plan_purchase_unavailable_dialog")
-        )
-        return
-    }
     val semanticColors = LocalSemanticStatusColors.current
     var selectedPlan by remember(initialPlanType) { mutableStateOf(initialPlanType) }
     var perQuoteQuantity by remember { mutableIntStateOf(1) }
