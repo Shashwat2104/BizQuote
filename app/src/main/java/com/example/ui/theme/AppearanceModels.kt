@@ -152,8 +152,12 @@ data class UserAppearanceState(
     val selectedFontId: String = BuiltInFonts.DEFAULT_FONT_ID,
     val customFonts: List<FontOption> = emptyList(),
     val fontScale: Float = FontSizePreset.DEFAULT.scale,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val languageCode: String = "en"
 ) {
+    val appLanguage: com.example.ui.i18n.AppLanguage
+        get() = com.example.ui.i18n.AppLanguage.fromCode(languageCode)
+
     val allThemes: List<AppThemeSpec>
         get() = BuiltInThemes.ALL + customThemes
 

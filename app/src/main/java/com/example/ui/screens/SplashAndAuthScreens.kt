@@ -77,6 +77,7 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.ui.i18n.LocalAppStrings
 import com.example.util.AppErrorHandler
 import com.example.util.ProductAnalytics
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -144,6 +145,7 @@ fun getRuntimeSigningCertificateFingerprints(context: Context): Pair<String, Str
 // ============================================================================
 @Composable
 fun BizQuoteSplashScreen(onSplashFinished: () -> Unit) {
+    val strings = LocalAppStrings.current
     val scale = remember { Animatable(0.94f) }
     val progress = remember { Animatable(0.25f) }
 
@@ -213,7 +215,7 @@ fun BizQuoteSplashScreen(onSplashFinished: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "Quotations, Invoices & Warranties",
+                text = strings.auth.appTagline,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -442,6 +444,7 @@ fun AuthScreen(
     onAuthSuccess: (loginIdentifier: String) -> Unit
 ) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
 
@@ -533,12 +536,12 @@ fun AuthScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Welcome to BizQuote",
+                            text = strings.auth.signInTitle,
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Send GST-ready quotations, tax invoices, and warranty certificates via A4 PDF and WhatsApp in minutes.",
+                            text = strings.auth.signInSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -616,7 +619,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Signing in...",
+                            text = strings.auth.signingIn,
                             style = MaterialTheme.typography.labelLarge
                         )
                     } else {
@@ -636,7 +639,7 @@ fun AuthScreen(
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Continue with Google",
+                            text = strings.auth.continueWithGoogle,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -652,7 +655,7 @@ fun AuthScreen(
                     .padding(top = 24.dp, bottom = 8.dp)
             ) {
                 Text(
-                    text = "New to BizQuote? Signing in with Google creates your private business workspace automatically.",
+                    text = strings.auth.privacyNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

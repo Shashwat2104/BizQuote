@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DeleteForever
@@ -55,12 +56,14 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -138,6 +141,9 @@ import com.example.ui.components.FieldErrorText
 import com.example.ui.components.PremiumExpiredBadge
 import com.example.ui.components.PremiumIdentityBadge
 import com.example.ui.components.ValidationErrorBanner
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.AppThemeSpec
 import com.example.ui.theme.FontOption
@@ -148,11 +154,15 @@ import com.example.util.AppErrorHandler
 import com.example.util.FormValidators
 import com.example.util.ImageBrandingHelper
 import com.example.util.PdfAndWhatsAppHelper
+import com.example.util.SupportCategory
+import com.example.util.SupportHelper
+import com.example.util.SupportRequestDraft
 
 private object SupportContact {
-    const val PHONE_DISPLAY = "+91 79036 03102"
-    const val PHONE_E164 = "+917903603102"
-    const val WHATSAPP_URL = "https://wa.me/917903603102"
+    const val WHATSAPP_DISPLAY = SupportHelper.WHATSAPP_DISPLAY
+    const val WHATSAPP_URL = SupportHelper.WHATSAPP_BASE_URL
+    const val PHONE_DISPLAY = SupportHelper.PHONE_DISPLAY
+    const val PHONE_TEL_URL = SupportHelper.PHONE_TEL_URL
     const val EMAIL = "Govindtiwari1998@gmail.com"
     const val PRIVACY_POLICY_URL = "https://quote.whishpertales.store/privacy-policy"
 }
@@ -204,6 +214,7 @@ fun BusinessProfileScreen(
     onSeedSampleData: () -> Unit = {},
     onRetrySync: () -> Unit = {},
     onOpenPlansAndBilling: () -> Unit = {},
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onSelectTheme: (String) -> Unit = {},
     onSaveCustomTheme: (AppThemeSpec) -> Result<Unit> = { Result.success(Unit) },
@@ -228,6 +239,8 @@ fun BusinessProfileScreen(
 ) {
     val context = LocalContext.current
     val semanticColors = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
+    val currentLanguage = LocalAppLanguage.current
     val currentProfile = (profileState as? UiState.Success)?.data
     // Success with null is a new account. In Loading and Error, a save could overwrite the real profile.
     val isProfileLoaded = profileState is UiState.Success
@@ -517,14 +530,15 @@ fun BusinessProfileScreen(
     val canShowProfileForms = isProfileLoaded || lastSyncedProfileSnapshot != null
 
     val subScreenTitle = when (activeSubTab) {
-        "INFO" -> "Business Profile"
-        "BRANDING" -> "PDF Branding & Signature"
-        "TERMS" -> "Terms & Conditions"
-        "WARRANTY_TERMS" -> "Warranty Terms & Conditions"
-        "APPEARANCE" -> "Appearance"
-        "BACKUP" -> "Backup & Restore"
-        "BILLING" -> "Plans & Billing"
-        else -> "Settings"
+        "INFO" -> strings.settings.businessProfile
+        "BRANDING" -> strings.settings.pdfBranding
+        "TERMS" -> strings.settings.termsConditions
+        "WARRANTY_TERMS" -> strings.settings.warrantyTerms
+        "APPEARANCE" -> strings.settings.appearance
+        "BACKUP" -> strings.settings.backupRestore
+        "BILLING" -> strings.settings.plansBilling
+        "SUPPORT" -> strings.support.title
+        else -> strings.settings.title
     }
 
     Column(
@@ -532,6 +546,18 @@ fun BusinessProfileScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        if (activeSubTab == "SUPPORT") {
+            ContactSupportScreen(
+                appVersion = BuildConfig.VERSION_NAME,
+                onBack = { requestNavigateToSubTab(null) },
+                onOpenExternalUrl = { action, url, fallback ->
+                    openExternalApp(action, url, fallback)
+                },
+                onNotify = { msg -> onShowMessage(msg) }
+            )
+            return@Column
+        }
+
         // Top Header Bar (Hub vs Sub-Screen with Back button)
         Row(
             modifier = Modifier
@@ -636,22 +662,22 @@ fun BusinessProfileScreen(
                         .count { it.isNotBlank() }
                     val planSummary = entitlementSummary.shortStatusLabel()
 
-                    SettingsGroupSection(title = "Workspace") {
+                    SettingsGroupSection(title = strings.settings.workspaceGroup) {
                         SettingsHubRow(
                             icon = Icons.Default.Business,
-                            title = "Business Profile",
-                            subtitle = businessName.ifBlank { "Add company name, GSTIN & bank details" },
+                            title = strings.settings.businessProfile,
+                            subtitle = businessName.ifBlank { strings.settings.businessProfileSubtitleEmpty },
                             testTagValue = "settings_subtab_info",
                             onClick = { requestNavigateToSubTab("INFO") }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.Brush,
-                            title = "PDF Branding & Signature",
+                            title = strings.settings.pdfBranding,
                             subtitle = if (configuredAssetsCount > 0) {
-                                "$configuredAssetsCount of 4 brand assets configured"
+                                strings.settings.pdfBrandingConfigured
                             } else {
-                                "Logo, signature, header & footer banners"
+                                strings.settings.pdfBrandingEmpty
                             },
                             testTagValue = "settings_subtab_branding",
                             onClick = { requestNavigateToSubTab("BRANDING") }
@@ -659,8 +685,8 @@ fun BusinessProfileScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.Description,
-                            title = "Terms & Conditions",
-                            subtitle = "${terms.size} saved clause(s) for quotes & invoices",
+                            title = strings.settings.termsConditions,
+                            subtitle = String.format(strings.settings.termsCount, terms.size),
                             testTagValue = "settings_subtab_terms",
                             onClick = { requestNavigateToSubTab("TERMS") }
                         )
@@ -668,17 +694,84 @@ fun BusinessProfileScreen(
                         val savedWarrantyTermsCount = (warrantyTermsState as? UiState.Success)?.data?.size ?: 0
                         SettingsHubRow(
                             icon = Icons.Default.VerifiedUser,
-                            title = "Warranty Terms & Conditions",
-                            subtitle = "$savedWarrantyTermsCount dedicated warranty clause(s)",
+                            title = strings.settings.warrantyTerms,
+                            subtitle = String.format(strings.settings.warrantyTermsCount, savedWarrantyTermsCount),
                             testTagValue = "settings_subtab_warranty_terms",
                             onClick = { requestNavigateToSubTab("WARRANTY_TERMS") }
                         )
                     }
 
-                    SettingsGroupSection(title = "Preferences & Data") {
+                    SettingsGroupSection(title = strings.settings.preferencesGroup) {
+                        // Inline Karobar-style Language Selector (English / हिन्दी / Hinglish)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = strings.settings.languageTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = strings.settings.languageSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                AppLanguage.entries.forEach { lang ->
+                                    val isSelected = currentLanguage == lang
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onSelectLanguage(lang)
+                                            val targetStrings = com.example.ui.i18n.AppLocalization.forLanguage(lang)
+                                            onShowMessage(String.format(targetStrings.settings.languageChangedToast, lang.nativeName))
+                                        },
+                                        label = {
+                                            Text(
+                                                text = lang.nativeName,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                            )
+                                        },
+                                        leadingIcon = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = String.format(strings.settings.languageSelected, lang.nativeName),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        } else null,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_language_${lang.code}")
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.Palette,
-                            title = "Appearance",
+                            title = strings.settings.appearance,
                             subtitle = "${appearanceState.themeMode.label} · ${appearanceState.activeTheme.name} · ${appearanceState.activeFont.displayName}",
                             testTagValue = "settings_subtab_appearance",
                             onClick = { requestNavigateToSubTab("APPEARANCE") }
@@ -686,60 +779,76 @@ fun BusinessProfileScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.CloudUpload,
-                            title = "Backup & Restore",
+                            title = strings.settings.backupRestore,
                             subtitle = if (cloudBackups.isEmpty()) {
-                                "Save or restore a copy of your data"
+                                strings.settings.backupEmpty
                             } else {
-                                "${cloudBackups.size} cloud snapshot(s) saved"
+                                String.format(strings.settings.backupCount, cloudBackups.size)
                             },
                             testTagValue = "settings_subtab_backup",
                             onClick = { requestNavigateToSubTab("BACKUP") }
                         )
                     }
 
-                    SettingsGroupSection(title = "Account & Plan") {
+                    SettingsGroupSection(title = strings.settings.accountGroup) {
                         SettingsHubRow(
                             icon = Icons.Default.WorkspacePremium,
-                            title = "Plans & Billing",
+                            title = strings.settings.plansBilling,
                             subtitle = planSummary,
                             testTagValue = "settings_subtab_billing",
                             onClick = { requestNavigateToSubTab("BILLING") }
                         )
                     }
 
-                    SettingsGroupSection(title = "Help & About") {
+                    SettingsGroupSection(title = strings.settings.helpGroup) {
+                        SettingsHubRow(
+                            icon = Icons.Default.SupportAgent,
+                            title = strings.settings.contactSupport,
+                            subtitle = strings.settings.contactSupportSubtitle,
+                            testTagValue = "settings_subtab_support",
+                            onClick = { requestNavigateToSubTab("SUPPORT") }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.AutoMirrored.Filled.Chat,
-                            title = "WhatsApp Support",
-                            subtitle = SupportContact.PHONE_DISPLAY,
+                            title = strings.settings.whatsappSupport,
+                            subtitle = SupportContact.WHATSAPP_DISPLAY,
                             testTagValue = "settings_support_whatsapp",
                             onClick = {
+                                val waUrl = SupportHelper.buildWhatsAppUrl(
+                                    draft = SupportRequestDraft(category = SupportCategory.GENERAL_QUERY),
+                                    strings = strings,
+                                    appVersion = BuildConfig.VERSION_NAME
+                                )
                                 openExternalApp(
                                     Intent.ACTION_VIEW,
-                                    "${SupportContact.WHATSAPP_URL}?text=" +
-                                        Uri.encode("BizQuote app version ${BuildConfig.VERSION_NAME}: "),
-                                    "WhatsApp could not be opened. Message us at ${SupportContact.PHONE_DISPLAY}."
+                                    waUrl,
+                                    strings.support.whatsappUnavailable.ifBlank {
+                                        "WhatsApp could not be opened. Message us at ${SupportContact.WHATSAPP_DISPLAY}."
+                                    }
                                 )
                             }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.Phone,
-                            title = "Call Support",
+                            title = strings.settings.callSupport,
                             subtitle = SupportContact.PHONE_DISPLAY,
                             testTagValue = "settings_support_call",
                             onClick = {
                                 openExternalApp(
                                     Intent.ACTION_DIAL,
-                                    "tel:${SupportContact.PHONE_E164}",
-                                    "No phone app was found. Call us at ${SupportContact.PHONE_DISPLAY}."
+                                    SupportHelper.buildTelUrl(),
+                                    strings.support.callUnavailable.ifBlank {
+                                        "No phone app was found. Call us at ${SupportContact.PHONE_DISPLAY}."
+                                    }
                                 )
                             }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.Email,
-                            title = "Email Support",
+                            title = strings.settings.emailSupport,
                             subtitle = SupportContact.EMAIL,
                             testTagValue = "settings_support_email",
                             onClick = {
@@ -754,8 +863,8 @@ fun BusinessProfileScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.PrivacyTip,
-                            title = "Privacy Policy",
-                            subtitle = "How BizQuote handles your data",
+                            title = strings.settings.privacyPolicy,
+                            subtitle = strings.settings.privacyPolicySubtitle,
                             testTagValue = "settings_privacy_policy",
                             onClick = {
                                 openExternalApp(
@@ -780,7 +889,7 @@ fun BusinessProfileScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
                             icon = Icons.Default.Info,
-                            title = "App Version",
+                            title = strings.settings.appVersion,
                             subtitle = BuildConfig.VERSION_NAME,
                             testTagValue = "settings_app_version",
                             onClick = null
@@ -806,13 +915,13 @@ fun BusinessProfileScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = "Sign Out",
+                                contentDescription = strings.settings.signOut,
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Sign Out",
+                                text = strings.settings.signOut,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 fontWeight = FontWeight.SemiBold
@@ -2119,6 +2228,7 @@ fun BusinessProfileScreen(
             if (activeSubTab == "APPEARANCE") {
                 AppearanceSettingsSection(
                     appearanceState = appearanceState,
+                    onSelectLanguage = onSelectLanguage,
                     onSelectThemeMode = onSelectThemeMode,
                     onSelectTheme = onSelectTheme,
                     onSaveCustomTheme = onSaveCustomTheme,
@@ -2251,11 +2361,11 @@ fun BusinessProfileScreen(
 
     if (showSignOutConfirm) {
         DestructiveConfirmationDialog(
-            title = "Confirm sign-out",
-            message = "Are you sure you want to sign out of your BizQuote account? Any unsaved edits on this screen will be discarded.",
+            title = strings.auth.signOutConfirmTitle,
+            message = strings.auth.signOutConfirmMessage,
             affectedItemLabel = userEmailOrPhone.ifBlank { null },
-            confirmButtonText = "Sign out",
-            cancelButtonText = "Cancel",
+            confirmButtonText = strings.settings.signOut,
+            cancelButtonText = strings.common.cancel,
             isDestructive = true,
             isProcessing = isBusy,
             onConfirm = {

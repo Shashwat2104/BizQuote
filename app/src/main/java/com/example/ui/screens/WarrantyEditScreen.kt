@@ -91,6 +91,7 @@ import com.example.ui.components.ValidationErrorBanner
 import com.example.ui.components.WarrantyDurationSelectorField
 import com.example.ui.components.WarrantyTermsSelectorField
 import com.example.ui.components.bizQuoteOutlinedTextFieldColors
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalSemanticStatusColors
 import com.example.util.PdfAndWhatsAppHelper
 import java.math.BigDecimal
@@ -308,6 +309,7 @@ fun WarrantyEditScreen(
     BackHandler(enabled = !isSubmitting) { onBack() }
 
     val semantic = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
     val fieldColors = bizQuoteOutlinedTextFieldColors()
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -452,11 +454,11 @@ fun WarrantyEditScreen(
                         onClick = { if (!isSubmitting) onBack() },
                         modifier = Modifier.testTag("warranty_edit_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.common.back)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Edit Warranty Certificate",
+                            text = strings.warranty.editCertificate,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -608,7 +610,7 @@ fun WarrantyEditScreen(
                                     unitError = null
                                 },
                                 enabled = inputsEnabled,
-                                label = { Text("Unit *") },
+                                label = { Text("${strings.products.unit} *") },
                                 placeholder = { Text("pcs, kg, sq/ft") },
                                 singleLine = true,
                                 isError = unitError != null,
@@ -653,7 +655,7 @@ fun WarrantyEditScreen(
                                     taxError = null
                                 },
                                 enabled = inputsEnabled,
-                                label = { Text("Tax %") },
+                                label = { Text(strings.products.taxPercent) },
                                 placeholder = { Text("e.g., 18") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -710,7 +712,7 @@ fun WarrantyEditScreen(
                                 },
                                 modifier = Modifier.testTag("warranty_edit_recalculate_amount_button")
                             ) {
-                                Text("Apply", fontWeight = FontWeight.SemiBold)
+                                Text(strings.common.apply, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -932,7 +934,7 @@ fun WarrantyEditScreen(
                             customerNameError = null
                         },
                         enabled = inputsEnabled,
-                        label = { Text("Customer Name *") },
+                        label = { Text("${strings.customers.name} *") },
                         singleLine = true,
                         isError = customerNameError != null,
                         colors = fieldColors,
@@ -946,7 +948,7 @@ fun WarrantyEditScreen(
                         value = customerCompanyName,
                         onValueChange = { customerCompanyName = it.take(120) },
                         enabled = inputsEnabled,
-                        label = { Text("Company Name (Optional)") },
+                        label = { Text("${strings.customers.companyName} (${strings.common.optional})") },
                         singleLine = true,
                         colors = fieldColors,
                         modifier = Modifier
@@ -962,7 +964,7 @@ fun WarrantyEditScreen(
                             value = customerPhone,
                             onValueChange = { customerPhone = it.take(40) },
                             enabled = inputsEnabled,
-                            label = { Text("Phone") },
+                            label = { Text(strings.customers.phone) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             colors = fieldColors,
@@ -974,7 +976,7 @@ fun WarrantyEditScreen(
                             value = customerEmail,
                             onValueChange = { customerEmail = it.take(120) },
                             enabled = inputsEnabled,
-                            label = { Text("Email") },
+                            label = { Text(strings.customers.email) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             colors = fieldColors,
@@ -991,7 +993,7 @@ fun WarrantyEditScreen(
                             customerAddressError = null
                         },
                         enabled = inputsEnabled,
-                        label = { Text("Customer Address *") },
+                        label = { Text("${strings.customers.address} *") },
                         minLines = 2,
                         maxLines = 4,
                         isError = customerAddressError != null,
@@ -1046,7 +1048,7 @@ fun WarrantyEditScreen(
                             productNameError = null
                         },
                         enabled = inputsEnabled,
-                        label = { Text("Product Name *") },
+                        label = { Text("${strings.products.name} *") },
                         singleLine = true,
                         isError = productNameError != null,
                         colors = fieldColors,
@@ -1305,7 +1307,7 @@ fun WarrantyEditScreen(
                                 .heightIn(min = 48.dp)
                                 .testTag("warranty_edit_add_condition_button")
                         ) {
-                            Text("Add", maxLines = 1, softWrap = false)
+                            Text(strings.common.add, maxLines = 1, softWrap = false)
                         }
                     }
                     FieldErrorText(termsError)
@@ -1332,7 +1334,7 @@ fun WarrantyEditScreen(
                         value = notes,
                         onValueChange = { notes = it.take(500) },
                         enabled = inputsEnabled,
-                        label = { Text("Serial Number / Notes") },
+                        label = { Text(strings.warranty.serialNumber) },
                         minLines = 2,
                         maxLines = 4,
                         colors = fieldColors,
@@ -1464,7 +1466,7 @@ fun WarrantyEditScreen(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.width(10.dp))
-                    Text("Saving Changes...", fontWeight = FontWeight.SemiBold)
+                    Text(strings.common.loading, fontWeight = FontWeight.SemiBold)
                 } else if (!isEditable) {
                     Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -1472,7 +1474,7 @@ fun WarrantyEditScreen(
                 } else {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Save Changes", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(strings.common.save, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
             }
 
@@ -1726,14 +1728,14 @@ fun WarrantyEditScreen(
                 TextButton(
                     onClick = { editingClauseIndex = null },
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Cancel") }
+                ) { Text(strings.common.cancel) }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         val cleaned = editingClauseDraft.trim()
                         if (cleaned.isEmpty()) {
-                            draftError = "Warranty condition cannot be empty."
+                            draftError = strings.validation.requiredField
                         } else {
                             if (index in editableClauses.indices) {
                                 editableClauses[index] = cleaned
@@ -1744,7 +1746,7 @@ fun WarrantyEditScreen(
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("warranty_edit_clause_dialog_save")
-                ) { Text("Update") }
+                ) { Text(strings.common.update) }
             }
         ) {
             OutlinedTextField(

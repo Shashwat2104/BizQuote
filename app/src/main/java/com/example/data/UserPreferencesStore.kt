@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.example.ui.i18n.AppLanguage
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.AppThemeSpec
 import com.example.ui.theme.BuiltInFonts
@@ -51,6 +52,7 @@ class UserPreferencesStore(private val context: Context) {
                 1.0f
             }
             val onboardingCompleted = root.optBoolean("onboardingCompleted", false)
+            val languageCode = AppLanguage.fromCode(root.optString("languageCode", AppLanguage.EN.code)).code
 
             val customThemes = mutableListOf<AppThemeSpec>()
             val themesArray = root.optJSONArray("customThemes") ?: JSONArray()
@@ -114,7 +116,8 @@ class UserPreferencesStore(private val context: Context) {
                 selectedFontId = resolvedFontId,
                 customFonts = customFonts,
                 fontScale = safeScale,
-                onboardingCompleted = onboardingCompleted
+                onboardingCompleted = onboardingCompleted,
+                languageCode = languageCode
             )
         } catch (_: Exception) {
             UserAppearanceState.DEFAULT
@@ -132,6 +135,7 @@ class UserPreferencesStore(private val context: Context) {
                 state.fontScale.coerceIn(UserAppearanceState.MIN_FONT_SCALE, UserAppearanceState.MAX_FONT_SCALE).toDouble()
             )
             put("onboardingCompleted", state.onboardingCompleted)
+            put("languageCode", AppLanguage.fromCode(state.languageCode).code)
 
             val themesArr = JSONArray()
             state.customThemes.forEach { t ->
@@ -261,6 +265,16 @@ class UserPreferencesStore(private val context: Context) {
         saveState(userId, updated)
         return updated
     }
+
+    fun setLanguage(userId: String, language: AppLanguage): UserAppearanceState {
+        val current = loadState(userId)
+        val updated = current.copy(languageCode = language.code)
+        saveState(userId, updated)
+        return updated
+    }
+
+    fun setLanguageCode(userId: String, languageCode: String): UserAppearanceState =
+        setLanguage(userId, AppLanguage.fromCode(languageCode))
 
     fun resetAppearanceToDefaults(userId: String): UserAppearanceState {
         val current = loadState(userId)

@@ -103,6 +103,10 @@ import com.example.data.WarrantyCertificate
 import com.example.data.WarrantyInvoiceResolver
 import com.example.ui.components.DestructiveConfirmationDialog
 import com.example.ui.components.QuotaLimitReachedDialog
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.rememberAppStrings
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BusinessProfileScreen
 import com.example.ui.screens.CustomersCrudScreen
@@ -256,6 +260,8 @@ fun BizQuoteRootApp() {
     var appearanceState by remember(activePrefsUserId) {
         mutableStateOf(prefsStore.loadState(activePrefsUserId))
     }
+    val currentLanguage = appearanceState.appLanguage
+    val appStrings = rememberAppStrings(currentLanguage)
 
     DisposableEffect(firebaseReady) {
         val firebaseAuth = if (firebaseReady) runCatching { Firebase.auth }.getOrNull() else null
@@ -279,43 +285,51 @@ fun BizQuoteRootApp() {
     }
 
     MyApplicationTheme(appearanceState = appearanceState) {
-        if (currentUser == null) {
-            AuthScreen(
-                suppressAutoSignIn = signedOutExplicitly,
-                onAuthSuccess = { enteredId ->
-                    signedOutExplicitly = false
-                    loginIdentifier = enteredId
-                    authSessionEpoch += 1
-                    currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-                }
-            )
-        } else {
-            val uid = currentUser!!.uid
-            val defaultIdentifier = loginIdentifier.ifBlank { currentUser?.email.orEmpty() }
-            key(uid, authSessionEpoch) {
-                val sessionOwner = remember(uid, authSessionEpoch, application) {
-                    SessionViewModelStoreOwner(application)
-                }
-                DisposableEffect(sessionOwner) {
-                    onDispose {
-                        sessionOwner.viewModelStore.clear()
+        CompositionLocalProvider(
+            LocalAppLanguage provides currentLanguage,
+            LocalAppStrings provides appStrings
+        ) {
+            if (currentUser == null) {
+                AuthScreen(
+                    suppressAutoSignIn = signedOutExplicitly,
+                    onAuthSuccess = { enteredId ->
+                        signedOutExplicitly = false
+                        loginIdentifier = enteredId
+                        authSessionEpoch += 1
+                        currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
                     }
-                }
-                CompositionLocalProvider(LocalViewModelStoreOwner provides sessionOwner) {
-                    BizQuoteAuthenticatedWorkspace(
-                        currentUserId = uid,
-                        sessionEpoch = authSessionEpoch,
-                        userEmailOrPhone = defaultIdentifier,
-                        prefsStore = prefsStore,
-                        appearanceState = appearanceState,
-                        onAppearanceStateChanged = { updated -> appearanceState = updated },
-                        onSessionSignedOut = {
-                            signedOutExplicitly = true
-                            loginIdentifier = ""
-                            authSessionEpoch += 1
-                            currentUser = null
+                )
+            } else {
+                val uid = currentUser!!.uid
+                val defaultIdentifier = loginIdentifier.ifBlank { currentUser?.email.orEmpty() }
+                key(uid, authSessionEpoch) {
+                    val sessionOwner = remember(uid, authSessionEpoch, application) {
+                        SessionViewModelStoreOwner(application)
+                    }
+                    DisposableEffect(sessionOwner) {
+                        onDispose {
+                            sessionOwner.viewModelStore.clear()
                         }
-                    )
+                    }
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides sessionOwner) {
+                        BizQuoteAuthenticatedWorkspace(
+                            currentUserId = uid,
+                            sessionEpoch = authSessionEpoch,
+                            userEmailOrPhone = defaultIdentifier,
+                            prefsStore = prefsStore,
+                            appearanceState = appearanceState,
+                            onAppearanceStateChanged = { updated -> appearanceState = updated },
+                            onSelectLanguage = { lang ->
+                                appearanceState = prefsStore.setLanguage(activePrefsUserId, lang)
+                            },
+                            onSessionSignedOut = {
+                                signedOutExplicitly = true
+                                loginIdentifier = ""
+                                authSessionEpoch += 1
+                                currentUser = null
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -331,11 +345,21 @@ fun BizQuoteAuthenticatedWorkspace(
     prefsStore: UserPreferencesStore,
     appearanceState: UserAppearanceState,
     onAppearanceStateChanged: (UserAppearanceState) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = { lang ->
+        onAppearanceStateChanged(prefsStore.setLanguage(currentUserId, lang))
+    },
     onSessionSignedOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
+    val strings = LocalAppStrings.current
+    fun BizQuoteTab.localizedLabel(): String = when (this) {
+        BizQuoteTab.QUOTATIONS -> strings.nav.quotes
+        BizQuoteTab.CUSTOMERS -> strings.nav.customers
+        BizQuoteTab.PRODUCTS -> strings.nav.products
+        BizQuoteTab.BUSINESS -> strings.nav.settings
+    }
 
     val viewModel: BizQuoteViewModel = viewModel(
         key = "$currentUserId:$sessionEpoch",
@@ -664,7 +688,7 @@ fun BizQuoteAuthenticatedWorkspace(
                         },
                         text = {
                             Text(
-                                text = if (isWarrantiesMode) "New Warranty" else "New Quote",
+                                text = if (isWarrantiesMode) strings.warranty.createCertificate else strings.nav.newQuote,
                                 fontWeight = FontWeight.SemiBold
                             )
                         },
@@ -687,6 +711,7 @@ fun BizQuoteAuthenticatedWorkspace(
                         ) {
                             BizQuoteTab.entries.forEach { tab ->
                                 val selected = currentTab == tab
+                                val tabLabel = tab.localizedLabel()
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = { selectMainTab(tab) },
@@ -694,13 +719,13 @@ fun BizQuoteAuthenticatedWorkspace(
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label,
+                                            contentDescription = tabLabel,
                                             modifier = Modifier.size(24.dp)
                                         )
                                     },
                                     label = {
                                         Text(
-                                            text = tab.label,
+                                            text = tabLabel,
                                             fontSize = 12.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -752,7 +777,7 @@ fun BizQuoteAuthenticatedWorkspace(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
-                                    contentDescription = if (isWarrantiesMode) "New Warranty Certificate" else "New Quotation"
+                                    contentDescription = if (isWarrantiesMode) strings.warranty.createCertificate else strings.nav.newQuote
                                 )
                             }
                         },
@@ -760,18 +785,19 @@ fun BizQuoteAuthenticatedWorkspace(
                     ) {
                         BizQuoteTab.entries.forEach { tab ->
                             val selected = currentTab == tab
+                            val tabLabel = tab.localizedLabel()
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { selectMainTab(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
+                                        contentDescription = tabLabel
                                     )
                                 },
                                 label = {
                                     Text(
-                                        text = tab.label,
+                                        text = tabLabel,
                                         fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1102,6 +1128,7 @@ fun BizQuoteAuthenticatedWorkspace(
                                         onChangeFontScale = { scale ->
                                             onAppearanceStateChanged(prefsStore.setFontScale(currentUserId, scale))
                                         },
+                                        onSelectLanguage = onSelectLanguage,
                                         onResetAppearanceDefaults = {
                                             onAppearanceStateChanged(prefsStore.resetAppearanceToDefaults(currentUserId))
                                         },

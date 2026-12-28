@@ -103,6 +103,7 @@ import com.example.ui.components.FieldErrorText
 import com.example.ui.components.KeyboardSafeFormDialog
 import com.example.ui.components.SkeletonCardList
 import com.example.ui.components.bizQuoteOutlinedTextFieldColors
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.ContrastUtils
 import com.example.ui.theme.Ink950
 import com.example.ui.theme.LocalSemanticStatusColors
@@ -128,6 +129,7 @@ fun CustomersCrudScreen(
     onShowMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var editingCustomer by remember { mutableStateOf<Customer?>(null) }
     var customerEditorSession by remember { mutableStateOf(0) }
@@ -161,12 +163,12 @@ fun CustomersCrudScreen(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
-                        text = "Customers",
+                        text = strings.customers.title,
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${customersList.size} saved ${if (customersList.size == 1) "customer" else "customers"}",
+                        text = "${customersList.size} · ${strings.customers.subtitle}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -185,7 +187,7 @@ fun CustomersCrudScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "+ Add New",
+                            text = "+ ${strings.common.add}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
@@ -208,7 +210,7 @@ fun CustomersCrudScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = {
                     Text(
-                        "Search name, company, phone, email, GSTIN...",
+                        strings.customers.searchPlaceholder,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -216,7 +218,7 @@ fun CustomersCrudScreen(
                 leadingIcon = {
                     Icon(
                         Icons.Default.Search,
-                        contentDescription = "Search",
+                        contentDescription = strings.common.search,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -231,7 +233,7 @@ fun CustomersCrudScreen(
                         ) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Clear search",
+                                contentDescription = strings.common.clear,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -279,16 +281,16 @@ fun CustomersCrudScreen(
                     if (filtered.isEmpty()) {
                         if (customersState.data.isNotEmpty() && searchQuery.isNotBlank()) {
                             EmptyCatalogCard(
-                                title = "No Matching Customers",
-                                subtitle = "No customers matched \"$searchQuery\". Try a different name, company, phone, email, address, or tax ID.",
-                                actionText = "Clear Search",
+                                title = strings.common.noResults,
+                                subtitle = "\"$searchQuery\"",
+                                actionText = strings.common.clear,
                                 actionTestTag = "clear_customers_empty_search_button",
                                 onAction = { searchQuery = "" }
                             )
                         } else {
                             EmptyCatalogCard(
-                                title = "No Customers Found",
-                                subtitle = "Add your first customer to start preparing personalized quotations.",
+                                title = strings.customers.emptyTitle,
+                                subtitle = strings.customers.emptySubtitle,
                                 actionText = "Load Sample Customers & Catalog",
                                 onAction = onSeedSampleData
                             )
@@ -398,7 +400,7 @@ fun CustomersCrudScreen(
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                                 ) {
                                                     Text(
-                                                        text = "Edit",
+                                                        text = strings.common.edit,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = MaterialTheme.colorScheme.onSurface
                                                     )
@@ -418,7 +420,7 @@ fun CustomersCrudScreen(
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                                                 ) {
                                                     Text(
-                                                        text = "Del",
+                                                        text = strings.common.delete,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         color = MaterialTheme.colorScheme.onErrorContainer
                                                     )
@@ -458,13 +460,13 @@ fun CustomersCrudScreen(
 
     customerPendingDelete?.let { target ->
         DestructiveConfirmationDialog(
-            title = "Confirm deletion",
-            message = "Are you sure you want to delete this customer from your directory? This action cannot be undone.",
+            title = strings.customers.deleteConfirmTitle,
+            message = strings.customers.deleteConfirmMessage,
             affectedItemLabel = listOfNotNull(
                 target.name,
                 target.companyName.takeIf { it.isNotBlank() }
             ).joinToString(" · "),
-            confirmButtonText = "Delete",
+            confirmButtonText = strings.common.delete,
             isProcessing = isBusy,
             onConfirm = {
                 onDeleteCustomer(target.id)
@@ -510,6 +512,7 @@ fun CustomerEditorDialog(
     onDismiss: () -> Unit,
     onSave: (Customer) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var name by remember { mutableStateOf(initial.name) }
     var companyName by remember { mutableStateOf(initial.companyName) }
     var phone by remember { mutableStateOf(initial.phone) }
@@ -535,7 +538,7 @@ fun CustomerEditorDialog(
     val fieldColors = bizQuoteOutlinedTextFieldColors()
 
     KeyboardSafeFormDialog(
-        title = if (initial.id.isBlank()) "Add New Customer" else "Edit Customer",
+        title = if (initial.id.isBlank()) strings.customers.addCustomer else strings.customers.editCustomer,
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         testTagValue = "customer_editor_dialog",
         dismissButton = {
@@ -545,7 +548,7 @@ fun CustomerEditorDialog(
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text(
-                    if (isSubmitting) "Close" else "Cancel",
+                    if (isSubmitting) strings.common.close else strings.common.cancel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -589,7 +592,7 @@ fun CustomerEditorDialog(
                         .heightIn(min = 48.dp)
                         .testTag("save_customer_button")
                 ) {
-                    Text(if (isSubmitting) "Saving..." else "Save Customer")
+                    Text(if (isSubmitting) strings.common.loading else strings.customers.saveCustomer)
                 }
             }
         }
@@ -597,7 +600,7 @@ fun CustomerEditorDialog(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it; revalidateIfAttempted() },
-            label = { Text("Customer Name *") },
+            label = { Text("${strings.customers.name} *") },
             leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
             isError = fieldErrors.containsKey("name"),
             singleLine = true,
@@ -610,7 +613,7 @@ fun CustomerEditorDialog(
         OutlinedTextField(
             value = companyName,
             onValueChange = { companyName = it; revalidateIfAttempted() },
-            label = { Text("Company / Business Name (Optional)") },
+            label = { Text("${strings.customers.companyName} (${strings.common.optional})") },
             leadingIcon = { Icon(Icons.Default.Business, contentDescription = null) },
             isError = fieldErrors.containsKey("companyName"),
             singleLine = true,
@@ -623,7 +626,7 @@ fun CustomerEditorDialog(
         OutlinedTextField(
             value = phone,
             onValueChange = { phone = it; revalidateIfAttempted() },
-            label = { Text("WhatsApp / Phone Number (Optional)") },
+            label = { Text("${strings.customers.phone} (${strings.common.optional})") },
             leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
             isError = fieldErrors.containsKey("phone"),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -637,7 +640,7 @@ fun CustomerEditorDialog(
         OutlinedTextField(
             value = email,
             onValueChange = { email = it; revalidateIfAttempted() },
-            label = { Text("Email Address (Optional)") },
+            label = { Text("${strings.customers.email} (${strings.common.optional})") },
             isError = fieldErrors.containsKey("email"),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             singleLine = true,
@@ -650,7 +653,7 @@ fun CustomerEditorDialog(
         OutlinedTextField(
             value = address,
             onValueChange = { address = it; revalidateIfAttempted() },
-            label = { Text("Billing Address (Optional)") },
+            label = { Text("${strings.customers.address} (${strings.common.optional})") },
             isError = fieldErrors.containsKey("address"),
             maxLines = 3,
             shape = RoundedCornerShape(12.dp),
@@ -662,7 +665,7 @@ fun CustomerEditorDialog(
         OutlinedTextField(
             value = taxId,
             onValueChange = { taxId = it; revalidateIfAttempted() },
-            label = { Text("Customer GST / Tax ID (Optional)") },
+            label = { Text("${strings.customers.taxId} (${strings.common.optional})") },
             isError = fieldErrors.containsKey("taxId"),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -706,6 +709,7 @@ fun ProductsCrudScreen(
 
     val productsList = (productsState as? UiState.Success)?.data ?: emptyList()
     val fontScale = LocalDensity.current.fontScale
+    val strings = LocalAppStrings.current
 
     BoxWithConstraints(
         modifier = Modifier
@@ -748,14 +752,14 @@ fun ProductsCrudScreen(
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "Products & Services",
+                                    text = strings.products.title,
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${productsList.size} catalog ${if (productsList.size == 1) "item" else "items"}",
+                                    text = "${productsList.size} · ${strings.products.subtitle}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -776,7 +780,7 @@ fun ProductsCrudScreen(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Text(
-                                        text = "+ Add New",
+                                        text = "+ ${strings.common.add}",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onPrimary,
                                         maxLines = 1,
@@ -794,14 +798,14 @@ fun ProductsCrudScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Products & Services",
+                                    text = strings.products.title,
                                     style = MaterialTheme.typography.headlineSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${productsList.size} catalog ${if (productsList.size == 1) "item" else "items"}",
+                                    text = "${productsList.size} · ${strings.products.subtitle}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -822,7 +826,7 @@ fun ProductsCrudScreen(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Text(
-                                        text = "+ Add New",
+                                        text = "+ ${strings.common.add}",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onPrimary,
                                         maxLines = 1,
@@ -857,7 +861,7 @@ fun ProductsCrudScreen(
                         onValueChange = { searchQuery = it },
                         placeholder = {
                             Text(
-                                text = "Search products, unit (sq/ft, kg, hrs), or SKU...",
+                                text = strings.products.searchPlaceholder,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -867,7 +871,7 @@ fun ProductsCrudScreen(
                         leadingIcon = {
                             Icon(
                                 Icons.Default.Search,
-                                contentDescription = "Search",
+                                contentDescription = strings.common.search,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -882,7 +886,7 @@ fun ProductsCrudScreen(
                                 ) {
                                     Icon(
                                         Icons.Default.Close,
-                                        contentDescription = "Clear search",
+                                        contentDescription = strings.common.clear,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -928,16 +932,16 @@ fun ProductsCrudScreen(
                             if (filtered.isEmpty()) {
                                 if (productsState.data.isNotEmpty() && searchQuery.isNotBlank()) {
                                     EmptyCatalogCard(
-                                        title = "No Matching Products",
-                                        subtitle = "No products or services matched \"$searchQuery\".",
-                                        actionText = "Clear Search",
+                                        title = strings.common.noResults,
+                                        subtitle = "\"$searchQuery\"",
+                                        actionText = strings.common.clear,
                                         actionTestTag = "clear_products_empty_search_button",
                                         onAction = { searchQuery = "" }
                                     )
                                 } else {
                                     EmptyCatalogCard(
-                                        title = "No Products in Catalog",
-                                        subtitle = "Add your products or services (sq/ft, kg, hrs, pcs) with default rates to select them when building quotations.",
+                                        title = strings.products.emptyTitle,
+                                        subtitle = strings.products.emptySubtitle,
                                         actionText = "Load Sample Products",
                                         onAction = onSeedSampleData
                                     )
@@ -1021,10 +1025,10 @@ fun ProductsCrudScreen(
 
     productPendingDelete?.let { target ->
         DestructiveConfirmationDialog(
-            title = "Confirm deletion",
-            message = "Are you sure you want to remove this product from your catalog? This action cannot be undone.",
+            title = strings.products.deleteConfirmTitle,
+            message = strings.products.deleteConfirmMessage,
             affectedItemLabel = "${target.name} (${PdfAndWhatsAppHelper.formatCurrency(target.rate, currencySymbol)} / ${target.unit})",
-            confirmButtonText = "Delete",
+            confirmButtonText = strings.common.delete,
             isProcessing = isBusy,
             onConfirm = {
                 onDeleteProduct(target.id)
@@ -1045,9 +1049,10 @@ private fun ProductCatalogCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val formattedPrice = PdfAndWhatsAppHelper.formatCurrency(product.rate, currencySymbol)
     val unitLabel = product.unit.ifBlank { "pcs" }
-    val gstLabel = "GST ${PdfAndWhatsAppHelper.formatNumber(product.taxPercent)}%"
+    val gstLabel = "${strings.products.taxLabel} ${PdfAndWhatsAppHelper.formatNumber(product.taxPercent)}%"
 
     Surface(
         onClick = onEdit,
@@ -1133,7 +1138,7 @@ private fun ProductCatalogCard(
                             modifier = Modifier.testTag("product_price_${product.id}")
                         )
                         Text(
-                            text = "per $unitLabel",
+                            text = "${strings.products.perUnit} $unitLabel",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.End,
@@ -1213,7 +1218,7 @@ private fun ProductCatalogCard(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "Edit",
+                            text = strings.common.edit,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -1234,7 +1239,7 @@ private fun ProductCatalogCard(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "Del",
+                            text = strings.common.delete,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             maxLines = 1,
@@ -1254,11 +1259,14 @@ fun ProductEditorDialog(
     currencySymbol: String = "₹",
     isSubmitting: Boolean = false,
     saveError: String? = null,
-    title: String = if (initial.id.isBlank()) "Add Product / Service" else "Edit Product",
-    confirmText: String = "Save Product",
+    title: String? = null,
+    confirmText: String? = null,
     onDismiss: () -> Unit,
     onSave: (Product) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val resolvedTitle = title ?: if (initial.id.isBlank()) strings.products.addProduct else strings.products.editProduct
+    val resolvedConfirmText = confirmText ?: strings.products.saveProduct
     var name by remember { mutableStateOf(initial.name) }
     var description by remember { mutableStateOf(initial.description) }
     var unit by remember { mutableStateOf(initial.unit.ifBlank { "sq/ft" }) }
@@ -1286,7 +1294,7 @@ fun ProductEditorDialog(
     val fieldColors = bizQuoteOutlinedTextFieldColors()
 
     KeyboardSafeFormDialog(
-        title = title,
+        title = resolvedTitle,
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         testTagValue = "product_editor_dialog",
         dismissButton = {
@@ -1296,7 +1304,7 @@ fun ProductEditorDialog(
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text(
-                    if (isSubmitting) "Close" else "Cancel",
+                    if (isSubmitting) strings.common.close else strings.common.cancel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1340,7 +1348,7 @@ fun ProductEditorDialog(
                         .heightIn(min = 48.dp)
                         .testTag("save_product_button")
                 ) {
-                    Text(if (isSubmitting) "Saving..." else confirmText)
+                    Text(if (isSubmitting) strings.common.loading else resolvedConfirmText)
                 }
             }
         }
@@ -1350,7 +1358,7 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it; revalidateIfAttempted() },
-            label = { Text("Product / Service Name *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text("${strings.products.name} *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("name"),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -1362,7 +1370,7 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = description,
             onValueChange = { description = it; revalidateIfAttempted() },
-            label = { Text("Description / Specifications", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text(strings.products.description, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("description"),
             maxLines = 3,
             shape = RoundedCornerShape(12.dp),
@@ -1381,7 +1389,7 @@ fun ProductEditorDialog(
                     OutlinedTextField(
                         value = rateText,
                         onValueChange = { rateText = it; revalidateIfAttempted() },
-                        label = { Text("Default Rate ($currencySymbol) *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("${strings.products.rate} ($currencySymbol) *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         isError = fieldErrors.containsKey("rate"),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -1392,7 +1400,7 @@ fun ProductEditorDialog(
                     OutlinedTextField(
                         value = taxText,
                         onValueChange = { taxText = it; revalidateIfAttempted() },
-                        label = { Text("GST / Tax %", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(strings.products.taxPercent, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         isError = fieldErrors.containsKey("taxPercent"),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -1409,7 +1417,7 @@ fun ProductEditorDialog(
                     OutlinedTextField(
                         value = rateText,
                         onValueChange = { rateText = it; revalidateIfAttempted() },
-                        label = { Text("Default Rate ($currencySymbol) *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("${strings.products.rate} ($currencySymbol) *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         isError = fieldErrors.containsKey("rate"),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -1420,7 +1428,7 @@ fun ProductEditorDialog(
                     OutlinedTextField(
                         value = taxText,
                         onValueChange = { taxText = it; revalidateIfAttempted() },
-                        label = { Text("GST / Tax %", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(strings.products.taxPercent, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         isError = fieldErrors.containsKey("taxPercent"),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -1435,7 +1443,7 @@ fun ProductEditorDialog(
         FieldErrorText(fieldErrors["taxPercent"], testTagValue = "product_tax_error")
 
         Text(
-            text = "Product Type / Unit of Measure (Tap or type custom)",
+            text = strings.products.unit,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1457,7 +1465,7 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = unit,
             onValueChange = { unit = it; revalidateIfAttempted() },
-            label = { Text("Selected / Custom Unit *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text("${strings.products.unit} *", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text("e.g. sq/ft, kg, hrs, pcs", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("unit"),
             singleLine = true,
@@ -1470,7 +1478,7 @@ fun ProductEditorDialog(
         OutlinedTextField(
             value = sku,
             onValueChange = { sku = it; revalidateIfAttempted() },
-            label = { Text("SKU / Item Code (Optional)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            label = { Text("${strings.products.sku} (${strings.common.optional})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
             isError = fieldErrors.containsKey("sku"),
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
@@ -1494,6 +1502,7 @@ fun TermsCrudScreen(
     onRetrySync: () -> Unit = {}
 ) {
     val semanticColors = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
     var activeSectionTab by remember { mutableStateOf("QUOTATION") }
     var searchQuery by remember { mutableStateOf("") }
     var studioTerm by remember { mutableStateOf<TermCondition?>(null) }
@@ -1558,7 +1567,7 @@ fun TermsCrudScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "+ Add",
+                            text = "+ ${strings.common.add}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
@@ -1835,10 +1844,10 @@ fun TermsCrudScreen(
 
     termPendingDelete?.let { target ->
         DestructiveConfirmationDialog(
-            title = "Confirm deletion",
+            title = strings.common.confirm,
             message = "Are you sure you want to delete this Terms & Conditions clause? This action cannot be undone.",
             affectedItemLabel = target.title,
-            confirmButtonText = "Delete",
+            confirmButtonText = strings.common.delete,
             isProcessing = isBusy,
             onConfirm = {
                 if (studioTerm?.id == target.id) studioTerm = null
@@ -1918,6 +1927,7 @@ private fun TermConditionItemCard(
     onDelete: () -> Unit
 ) {
     val semanticColors = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
     val termColor = resolveTermComposeColor(term.fontColor)
     val isInvoice = term.isInvoiceTerm()
     val hasCustomColor = term.fontColor.isNotBlank() &&
@@ -2045,7 +2055,7 @@ private fun TermConditionItemCard(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = "Edit",
+                                text = strings.common.edit,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -2062,7 +2072,7 @@ private fun TermConditionItemCard(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                text = "Del",
+                                text = strings.common.delete,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -2174,6 +2184,7 @@ fun InlineTermStudioCard(
     onCancel: () -> Unit,
     onSave: (TermCondition) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var title by remember(initial.id, initial.title) { mutableStateOf(initial.title) }
     var content by remember(initial.id, initial.content) { mutableStateOf(initial.content) }
     var defaultSelected by remember(initial.id, initial.defaultSelected) { mutableStateOf(initial.defaultSelected) }
@@ -2506,7 +2517,7 @@ fun InlineTermStudioCard(
                         .weight(1f)
                         .heightIn(min = 48.dp)
                 ) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurface)
+                    Text(strings.common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Button(
                     onClick = {
@@ -2609,6 +2620,7 @@ fun SelectableTermClauseCard(
     onEditInline: () -> Unit
 ) {
     val semanticColors = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
     val termColor = resolveTermComposeColor(term.fontColor)
     val isCustomColored = term.fontColor.isNotBlank() &&
         !term.fontColor.equals("#0F172A", ignoreCase = true) &&
@@ -2765,6 +2777,7 @@ fun TermConditionDetailDialog(
     onDismiss: () -> Unit
 ) {
     val semanticColors = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
     KeyboardSafeFormDialog(
         title = title.ifBlank { "Term & Condition Details" },
         onDismissRequest = onDismiss,
@@ -2778,7 +2791,7 @@ fun TermConditionDetailDialog(
                     .heightIn(min = 48.dp)
                     .testTag("term_detail_popup_close")
             ) {
-                Text("Close", fontWeight = FontWeight.SemiBold)
+                Text(strings.common.close, fontWeight = FontWeight.SemiBold)
             }
         }
     ) {
@@ -2854,6 +2867,7 @@ fun TermsAndConditionsPickerDialog(
     onEditTermInline: ((TermCondition) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     val matchingTerms = remember(terms, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -2877,7 +2891,7 @@ fun TermsAndConditionsPickerDialog(
                     .testTag("${dialogTestTag}_done_button")
             ) {
                 Text(
-                    text = if (selectedCount > 0) "Done ($selectedCount Selected)" else "Done",
+                    text = if (selectedCount > 0) "${strings.common.done} ($selectedCount)" else strings.common.done,
                     fontWeight = FontWeight.SemiBold
                 )
             }

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.UploadFile
@@ -72,6 +73,9 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.DestructiveConfirmationDialog
 import com.example.ui.components.FieldErrorText
 import com.example.ui.components.ValidationErrorBanner
+import com.example.ui.i18n.AppLanguage
+import com.example.ui.i18n.LocalAppLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.AppThemeSpec
 import com.example.ui.theme.BuiltInFonts
@@ -93,6 +97,7 @@ import kotlin.math.roundToInt
 @Composable
 fun AppearanceSettingsSection(
     appearanceState: UserAppearanceState,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onSelectTheme: (String) -> Unit,
     onSaveCustomTheme: (AppThemeSpec) -> Result<Unit>,
@@ -105,6 +110,9 @@ fun AppearanceSettingsSection(
     onRestartOnboardingTour: () -> Unit,
     onNotify: (String) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currentLanguage = LocalAppLanguage.current
+
     var previewThemeId by remember(appearanceState.selectedThemeId) {
         mutableStateOf(appearanceState.selectedThemeId)
     }
@@ -141,6 +149,113 @@ fun AppearanceSettingsSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // =====================================================================
+        // -1. Language Selector (English / हिन्दी / Hinglish)
+        // =====================================================================
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("appearance_language_section")
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = strings.settings.languageTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = strings.settings.languageSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val isSelected = currentLanguage == lang
+                        Surface(
+                            onClick = {
+                                onSelectLanguage(lang)
+                                val targetStrings = com.example.ui.i18n.AppLocalization.forLanguage(lang)
+                                onNotify(String.format(targetStrings.settings.languageChangedToast, lang.nativeName))
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                }
+                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    selected = isSelected
+                                }
+                                .testTag("language_option_${lang.code}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = String.format(strings.settings.languageSelected, lang.nativeName),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = lang.nativeName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
         // 0. Theme Mode (System Default / Light / Dark)
         // =====================================================================
         Surface(
@@ -157,13 +272,13 @@ fun AppearanceSettingsSection(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Appearance Mode",
+                        text = strings.appearance.modeTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Follow your device's Light/Dark setting automatically or lock a mode.",
+                        text = strings.appearance.modeSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -182,10 +297,15 @@ fun AppearanceSettingsSection(
                     ) {
                         AppThemeMode.entries.forEach { mode ->
                             val isSelected = appearanceState.themeMode == mode
+                            val modeLabel = when (mode) {
+                                AppThemeMode.SYSTEM -> strings.appearance.modeSystem
+                                AppThemeMode.LIGHT -> strings.appearance.modeLight
+                                AppThemeMode.DARK -> strings.appearance.modeDark
+                            }
                             Surface(
                                 onClick = {
                                     onSelectThemeMode(mode)
-                                    onNotify("Appearance mode set to ${mode.label}.")
+                                    onNotify("${strings.appearance.modeTitle}: $modeLabel")
                                 },
                                 shape = RoundedCornerShape(8.dp),
                                 color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
@@ -201,7 +321,7 @@ fun AppearanceSettingsSection(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = mode.label,
+                                        text = modeLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                                         color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
@@ -246,7 +366,7 @@ fun AppearanceSettingsSection(
                         )
                         Column {
                             Text(
-                                "Color Theme & Studio",
+                                strings.appearance.themesTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -270,7 +390,7 @@ fun AppearanceSettingsSection(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Custom", fontSize = 12.sp)
+                        Text(strings.appearance.customTheme, fontSize = 12.sp)
                     }
                 }
 
@@ -346,7 +466,7 @@ fun AppearanceSettingsSection(
                         )
                         Column {
                             Text(
-                                "Typography & Custom Fonts",
+                                strings.appearance.fontsTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -497,7 +617,7 @@ fun AppearanceSettingsSection(
                             ) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Import Font", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(strings.appearance.importFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Button(
                                 onClick = {
@@ -559,7 +679,7 @@ fun AppearanceSettingsSection(
                         )
                         Column {
                             Text(
-                                "Text Size",
+                                strings.appearance.fontSizeTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -658,7 +778,7 @@ fun AppearanceSettingsSection(
                     ) {
                         Icon(Icons.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Guided Tour", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.appearance.restartTour, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { showResetConfirm = true },
@@ -670,7 +790,7 @@ fun AppearanceSettingsSection(
                     ) {
                         Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Reset Defaults", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(strings.appearance.resetDefaults, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

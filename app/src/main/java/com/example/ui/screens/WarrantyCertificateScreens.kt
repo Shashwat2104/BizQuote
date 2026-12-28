@@ -129,6 +129,7 @@ import com.example.ui.components.KeyboardSafeFormDialog
 import com.example.ui.components.SkeletonCardList
 import com.example.ui.components.ValidationErrorBanner
 import com.example.ui.components.bizQuoteOutlinedTextFieldColors
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.LocalSemanticStatusColors
 import com.example.util.ImageBrandingHelper
 import java.util.UUID
@@ -145,6 +146,7 @@ fun WarrantyTermsCrudScreen(
     onSeedDefaultWarrantyTerms: () -> Unit,
     onRetry: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     var editingTerm by remember { mutableStateOf<WarrantyTerm?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var termToDelete by remember { mutableStateOf<WarrantyTerm?>(null) }
@@ -197,7 +199,7 @@ fun WarrantyTermsCrudScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add", fontWeight = FontWeight.SemiBold)
+                    Text(strings.common.add, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -395,7 +397,7 @@ fun WarrantyTermsCrudScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Edit,
-                                                    contentDescription = "Edit warranty term",
+                                                    contentDescription = strings.common.edit,
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
@@ -408,7 +410,7 @@ fun WarrantyTermsCrudScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Delete,
-                                                    contentDescription = "Delete warranty term",
+                                                    contentDescription = strings.common.delete,
                                                     tint = MaterialTheme.colorScheme.error
                                                 )
                                             }
@@ -488,7 +490,7 @@ fun WarrantyTermsCrudScreen(
             title = "Delete Warranty Term?",
             message = "This removes the reusable clause template. Previously issued warranty certificates keep their original snapshotted terms.",
             affectedItemLabel = target.title,
-            confirmButtonText = "Delete",
+            confirmButtonText = strings.common.delete,
             isProcessing = isDeleting,
             errorMessage = deleteError,
             onConfirm = {
@@ -519,6 +521,7 @@ fun WarrantyTermEditorDialog(
     onSave: (WarrantyTerm) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var title by remember(initialTerm?.id) { mutableStateOf(initialTerm?.title.orEmpty()) }
     var content by remember(initialTerm?.id) { mutableStateOf(initialTerm?.content.orEmpty()) }
     var defaultSelected by remember(initialTerm?.id) { mutableStateOf(initialTerm?.defaultSelected ?: true) }
@@ -537,7 +540,7 @@ fun WarrantyTermEditorDialog(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel")
+                Text(strings.common.cancel)
             }
         },
         confirmButton = {
@@ -546,11 +549,11 @@ fun WarrantyTermEditorDialog(
                     val cleanTitle = title.trim()
                     val cleanContent = content.trim()
                     if (cleanTitle.isEmpty()) {
-                        titleError = "Title is required."
+                        titleError = strings.validation.requiredField
                         return@Button
                     }
                     if (cleanContent.isEmpty()) {
-                        contentError = "Clause text is required."
+                        contentError = strings.validation.requiredField
                         return@Button
                     }
                     onSave(
@@ -674,6 +677,7 @@ fun WarrantyCertificatesSection(
     onEditWarranty: ((WarrantyCertificate) -> Unit)? = null,
     nowMillis: Long = System.currentTimeMillis()
 ) {
+    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var warrantyToDelete by remember { mutableStateOf<WarrantyCertificate?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
@@ -839,16 +843,16 @@ fun WarrantyCertificatesSection(
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
-                                    text = if (query.isBlank()) "No Warranty Certificates Yet" else "No Matching Certificates",
+                                    text = if (query.isBlank()) strings.warranty.emptyTitle else strings.common.noResults,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
                                     text = if (query.isBlank()) {
-                                        "Issue branded warranty certificates for any customer and product with custom duration and warranty terms."
+                                        strings.warranty.emptySubtitle
                                     } else {
-                                        "Try searching with a different certificate number, customer, or product name."
+                                        "\"$searchQuery\""
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -865,7 +869,7 @@ fun WarrantyCertificatesSection(
                                     ) {
                                         Text(
                                             text = if (entitlementSummary.canCreateWarranty) {
-                                                "Create Warranty Certificate"
+                                                strings.warranty.createCertificate
                                             } else {
                                                 "Upgrade to Monthly Premium"
                                             },
@@ -1026,7 +1030,7 @@ fun WarrantyCertificatesSection(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Edit,
-                                                contentDescription = "Edit warranty certificate",
+                                                contentDescription = strings.warranty.editCertificate,
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
@@ -1041,7 +1045,7 @@ fun WarrantyCertificatesSection(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Delete,
-                                            contentDescription = "Delete warranty certificate",
+                                            contentDescription = strings.warranty.deleteCertificate,
                                             tint = MaterialTheme.colorScheme.error
                                         )
                                     }
@@ -1076,10 +1080,10 @@ fun WarrantyCertificatesSection(
 
     warrantyToDelete?.let { target ->
         DestructiveConfirmationDialog(
-            title = "Delete Warranty Certificate?",
+            title = strings.warranty.deleteCertificate,
             message = "Deleting this certificate removes it from your list permanently. Deleting a certificate does not restore monthly warranty usage.",
             affectedItemLabel = "${target.certificateNumber} — ${target.customerName}",
-            confirmButtonText = "Delete",
+            confirmButtonText = strings.common.delete,
             isProcessing = isDeleting,
             errorMessage = deleteError,
             onConfirm = {
@@ -1130,6 +1134,7 @@ fun WarrantyBuilderScreen(
     BackHandler(enabled = !isSubmitting) { onBack() }
 
     val keyboardController = LocalSoftwareKeyboardController.current
+    val strings = LocalAppStrings.current
     val todayIso = remember { WarrantyDateHelper.todayIsoIst() }
     val idempotencyKey = remember { "wc_${UUID.randomUUID().toString().replace("-", "").take(24)}" }
 
@@ -1227,11 +1232,11 @@ fun WarrantyBuilderScreen(
                         onClick = { if (!isSubmitting) onBack() },
                         modifier = Modifier.testTag("warranty_builder_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.common.back)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "New Warranty Certificate",
+                            text = strings.warranty.createCertificate,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -1695,7 +1700,7 @@ fun WarrantyBuilderScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "4. Warranty Terms & Conditions",
+                            text = "4. ${strings.warranty.warrantyTermsTitle}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1996,7 +2001,7 @@ fun WarrantyBuilderScreen(
                 } else {
                     Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Create Warranty Certificate", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(strings.warranty.createCertificate, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 }
             }
 
@@ -2354,6 +2359,8 @@ fun WarrantyTermsPickerDialog(
     onAddNewTermClick: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     val matchingTerms = remember(terms, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -2390,7 +2397,7 @@ fun WarrantyTermsPickerDialog(
                     .testTag("${dialogTestTag}_done_button")
             ) {
                 Text(
-                    text = if (selectedCount > 0) "Done ($selectedCount Selected)" else "Done",
+                    text = if (selectedCount > 0) "${strings.common.done} ($selectedCount)" else strings.common.done,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -2532,6 +2539,7 @@ fun WarrantyCertificatePreviewDialog(
 ) {
     val accentColor = Color(PdfAndWhatsAppHelper.accentColorOf(businessProfile))
     val semantic = LocalSemanticStatusColors.current
+    val strings = LocalAppStrings.current
     val canEditWarranty = remember(warranty, nowMillis) {
         warranty.isEditableWithin7Days(nowMillis)
     }
@@ -2606,11 +2614,11 @@ fun WarrantyCertificatePreviewDialog(
                                 onClick = onDismiss,
                                 modifier = Modifier.testTag("warranty_preview_close_button")
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close warranty preview")
+                                Icon(Icons.Rounded.Close, contentDescription = strings.common.close)
                             }
                             Column {
                                 Text(
-                                    text = "Warranty Certificate",
+                                    text = strings.warranty.previewCertificate,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -2643,7 +2651,7 @@ fun WarrantyCertificatePreviewDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Edit", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                    Text(strings.common.edit, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                                 }
                             }
                             Surface(
@@ -2785,7 +2793,7 @@ fun WarrantyCertificatePreviewDialog(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Share,
-                                        contentDescription = "Share PDF",
+                                        contentDescription = strings.warranty.sharePdf,
                                         tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(20.dp)
                                     )
