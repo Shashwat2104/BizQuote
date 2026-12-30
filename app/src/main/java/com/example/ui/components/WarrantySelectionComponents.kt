@@ -130,6 +130,7 @@ fun WarrantyDurationSelectorField(
     if (showPicker) {
         AlertDialog(
             onDismissRequest = { showPicker = false },
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.testTag(dialogTestTag),
             title = {
                 Text(

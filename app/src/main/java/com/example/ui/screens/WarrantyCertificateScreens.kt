@@ -160,7 +160,7 @@ fun WarrantyTermsCrudScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier.fillMaxWidth()
@@ -308,6 +308,7 @@ fun WarrantyTermsCrudScreen(
                         onValueChange = { searchQuery = it },
                         placeholder = { Text("Search warranty terms...") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         colors = bizQuoteOutlinedTextFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -329,7 +330,7 @@ fun WarrantyTermsCrudScreen(
                             val showViewMore = isTermContentLengthy(term.content, hasVisualOverflow)
 
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
@@ -357,7 +358,7 @@ fun WarrantyTermsCrudScreen(
                                             Spacer(Modifier.height(4.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Surface(
-                                                    shape = RoundedCornerShape(50),
+                                                    shape = RoundedCornerShape(8.dp),
                                                     color = if (term.isActive) semantic.successContainer else semantic.neutralContainer,
                                                     border = BorderStroke(
                                                         1.dp,
@@ -373,7 +374,7 @@ fun WarrantyTermsCrudScreen(
                                                 }
                                                 if (term.defaultSelected) {
                                                     Surface(
-                                                        shape = RoundedCornerShape(50),
+                                                        shape = RoundedCornerShape(8.dp),
                                                         color = semantic.infoContainer,
                                                         border = BorderStroke(1.dp, semantic.infoBorder)
                                                     ) {
@@ -538,6 +539,7 @@ fun WarrantyTermEditorDialog(
         dismissButton = {
             OutlinedButton(
                 onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text(strings.common.cancel)
@@ -565,6 +567,7 @@ fun WarrantyTermEditorDialog(
                         )
                     )
                 },
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("save_warranty_term_button")
@@ -583,6 +586,7 @@ fun WarrantyTermEditorDialog(
             placeholder = { Text("e.g., Manufacturing Defect Coverage") },
             singleLine = true,
             isError = titleError != null,
+            shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
                 .fillMaxWidth()
@@ -601,6 +605,7 @@ fun WarrantyTermEditorDialog(
             minLines = 3,
             maxLines = 6,
             isError = contentError != null,
+            shape = RoundedCornerShape(12.dp),
             colors = fieldColors,
             modifier = Modifier
                 .fillMaxWidth()
@@ -706,7 +711,7 @@ fun WarrantyCertificatesSection(
         // Independent Warranty Allowance Status Card
         item(key = "warranty_allowance_header") {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     1.dp,
@@ -916,7 +921,7 @@ fun WarrantyCertificatesSection(
                                         )
                                     )
                                     Surface(
-                                        shape = RoundedCornerShape(50),
+                                        shape = RoundedCornerShape(8.dp),
                                         color = if (expired) semantic.dangerContainer else semantic.successContainer,
                                         border = BorderStroke(
                                             1.dp,
@@ -1282,7 +1287,8 @@ fun WarrantyBuilderScreen(
                             Text(
                                 text = "Original Invoice Reference (Optional)",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
                             )
                             if (linkedInvoice != null) {
                                 TextButton(
@@ -1346,6 +1352,7 @@ fun WarrantyBuilderScreen(
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 isError = coveredQuantityError != null,
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("warranty_covered_qty_input")
@@ -1413,6 +1420,7 @@ fun WarrantyBuilderScreen(
                         minLines = 2,
                         maxLines = 4,
                         isError = addressError != null,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("warranty_customer_address_input")
@@ -1554,6 +1562,7 @@ fun WarrantyBuilderScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             isError = coveredQuantityError != null,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("warranty_product_quantity_input")
@@ -1611,6 +1620,7 @@ fun WarrantyBuilderScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = durationError != null,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("warranty_custom_years_input")
@@ -1692,7 +1702,7 @@ fun WarrantyBuilderScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1702,7 +1712,8 @@ fun WarrantyBuilderScreen(
                         Text(
                             text = "4. ${strings.warranty.warrantyTermsTitle}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
                         )
                         TextButton(
                             onClick = { showAddTermDialog = true },
@@ -1866,6 +1877,7 @@ fun WarrantyBuilderScreen(
                         onValueChange = { certificateNumber = it.take(50) },
                         label = { Text("Certificate Number") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("warranty_cert_number_input")
@@ -1877,6 +1889,7 @@ fun WarrantyBuilderScreen(
                         placeholder = { Text("e.g., Serial #SN-88421, Batch B2") },
                         minLines = 2,
                         maxLines = 4,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("warranty_notes_input")
@@ -1984,7 +1997,7 @@ fun WarrantyBuilderScreen(
                     onSubmitWarranty(cert, idempotencyKey, alsoUpdateMasterAddress, cust)
                 },
                 enabled = !isSubmitting,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
@@ -2038,6 +2051,7 @@ fun WarrantyBuilderScreen(
                 onValueChange = { customerSearch = it },
                 placeholder = { Text("Search customer...") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 colors = bizQuoteOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -2126,6 +2140,7 @@ fun WarrantyBuilderScreen(
                 onValueChange = { productSearch = it },
                 placeholder = { Text("Search product or SKU...") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 colors = bizQuoteOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -2190,6 +2205,7 @@ fun WarrantyBuilderScreen(
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
             onDismissRequest = { showStartDatePicker = false },
+            shape = RoundedCornerShape(20.dp),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -2241,6 +2257,7 @@ fun WarrantyBuilderScreen(
                 onValueChange = { invoiceSearch = it },
                 placeholder = { Text("Search invoice #, customer, or item...") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 colors = bizQuoteOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -2360,7 +2377,6 @@ fun WarrantyTermsPickerDialog(
     onDismiss: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
     val matchingTerms = remember(terms, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -2391,7 +2407,7 @@ fun WarrantyTermsPickerDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("${dialogTestTag}_done_button")
@@ -2408,6 +2424,7 @@ fun WarrantyTermsPickerDialog(
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search warranty terms & conditions...") },
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             colors = bizQuoteOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -2655,7 +2672,7 @@ fun WarrantyCertificatePreviewDialog(
                                 }
                             }
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(8.dp),
                                 color = if (expired) semantic.dangerContainer else semantic.successContainer,
                                 border = BorderStroke(
                                     1.dp,
@@ -2842,7 +2859,7 @@ fun WarrantyCertificatePreviewDialog(
                 // Multi-page detection: Give user option to make it 1 custom-height page
                 if (layoutMetrics.exceedsSinglePage) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(
                             width = if (fitToSinglePage) 1.5.dp else 1.dp,
@@ -2893,6 +2910,7 @@ fun WarrantyCertificatePreviewDialog(
                                 FilterChip(
                                     selected = fitToSinglePage,
                                     onClick = { fitToSinglePage = !fitToSinglePage },
+                                    shape = RoundedCornerShape(10.dp),
                                     label = {
                                         Text(
                                             text = "Make 1 Page (Custom Format)",
@@ -2907,6 +2925,7 @@ fun WarrantyCertificatePreviewDialog(
                                 FilterChip(
                                     selected = !fitToSinglePage,
                                     onClick = { fitToSinglePage = false },
+                                    shape = RoundedCornerShape(10.dp),
                                     label = {
                                         Text(
                                             text = "${layoutMetrics.standardPageCount} Pages (A4)",

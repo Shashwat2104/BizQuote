@@ -41,7 +41,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
@@ -154,16 +153,8 @@ import com.example.util.AppErrorHandler
 import com.example.util.FormValidators
 import com.example.util.ImageBrandingHelper
 import com.example.util.PdfAndWhatsAppHelper
-import com.example.util.SupportCategory
-import com.example.util.SupportHelper
-import com.example.util.SupportRequestDraft
 
 private object SupportContact {
-    const val WHATSAPP_DISPLAY = SupportHelper.WHATSAPP_DISPLAY
-    const val WHATSAPP_URL = SupportHelper.WHATSAPP_BASE_URL
-    const val PHONE_DISPLAY = SupportHelper.PHONE_DISPLAY
-    const val PHONE_TEL_URL = SupportHelper.PHONE_TEL_URL
-    const val EMAIL = "Govindtiwari1998@gmail.com"
     const val PRIVACY_POLICY_URL = "https://quote.whishpertales.store/privacy-policy"
 }
 
@@ -741,6 +732,7 @@ fun BusinessProfileScreen(
                                     val isSelected = currentLanguage == lang
                                     FilterChip(
                                         selected = isSelected,
+                                        shape = RoundedCornerShape(10.dp),
                                         onClick = {
                                             onSelectLanguage(lang)
                                             val targetStrings = com.example.ui.i18n.AppLocalization.forLanguage(lang)
@@ -807,58 +799,6 @@ fun BusinessProfileScreen(
                             subtitle = strings.settings.contactSupportSubtitle,
                             testTagValue = "settings_subtab_support",
                             onClick = { requestNavigateToSubTab("SUPPORT") }
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SettingsHubRow(
-                            icon = Icons.AutoMirrored.Filled.Chat,
-                            title = strings.settings.whatsappSupport,
-                            subtitle = SupportContact.WHATSAPP_DISPLAY,
-                            testTagValue = "settings_support_whatsapp",
-                            onClick = {
-                                val waUrl = SupportHelper.buildWhatsAppUrl(
-                                    draft = SupportRequestDraft(category = SupportCategory.GENERAL_QUERY),
-                                    strings = strings,
-                                    appVersion = BuildConfig.VERSION_NAME
-                                )
-                                openExternalApp(
-                                    Intent.ACTION_VIEW,
-                                    waUrl,
-                                    strings.support.whatsappUnavailable.ifBlank {
-                                        "WhatsApp could not be opened. Message us at ${SupportContact.WHATSAPP_DISPLAY}."
-                                    }
-                                )
-                            }
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SettingsHubRow(
-                            icon = Icons.Default.Phone,
-                            title = strings.settings.callSupport,
-                            subtitle = SupportContact.PHONE_DISPLAY,
-                            testTagValue = "settings_support_call",
-                            onClick = {
-                                openExternalApp(
-                                    Intent.ACTION_DIAL,
-                                    SupportHelper.buildTelUrl(),
-                                    strings.support.callUnavailable.ifBlank {
-                                        "No phone app was found. Call us at ${SupportContact.PHONE_DISPLAY}."
-                                    }
-                                )
-                            }
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SettingsHubRow(
-                            icon = Icons.Default.Email,
-                            title = strings.settings.emailSupport,
-                            subtitle = SupportContact.EMAIL,
-                            testTagValue = "settings_support_email",
-                            onClick = {
-                                openExternalApp(
-                                    Intent.ACTION_SENDTO,
-                                    "mailto:${SupportContact.EMAIL}?subject=" +
-                                        Uri.encode("BizQuote support (version ${BuildConfig.VERSION_NAME})"),
-                                    "No email app was found. Write to ${SupportContact.EMAIL}."
-                                )
-                            }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SettingsHubRow(
@@ -1288,7 +1228,7 @@ fun BusinessProfileScreen(
 
                         // Quick Authorized Signature Upload / Draw Card right inside Business Profile
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth()
@@ -2144,6 +2084,7 @@ fun BusinessProfileScreen(
                                 val swatch = Color(PdfAndWhatsAppHelper.accentColorOf(BusinessProfile(accentColorHex = hex)))
                                 FilterChip(
                                     selected = isSelected,
+                                    shape = RoundedCornerShape(10.dp),
                                     onClick = {
                                         if (!isSelected) {
                                             autoSaveBranding(
@@ -2397,6 +2338,7 @@ private fun DeleteAccountDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
+        shape = RoundedCornerShape(20.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.testTag("delete_account_dialog"),
         title = { Text("Delete account permanently?", color = MaterialTheme.colorScheme.onSurface) },
@@ -2537,7 +2479,7 @@ private fun SettingsHubRow(
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(testTagValue),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -2624,6 +2566,7 @@ private fun SignaturePadDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
@@ -2647,9 +2590,9 @@ private fun SignaturePadDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(170.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
-                        .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                        .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                         .onSizeChanged { canvasSize = it }
                         .pointerInput(Unit) {
                             detectDragGestures(

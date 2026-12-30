@@ -154,7 +154,7 @@ fun CustomersCrudScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -724,11 +724,7 @@ fun ProductsCrudScreen(
             isWideLayout -> 24.dp
             else -> 16.dp
         }
-        val headerPad = when {
-            maxWidth < 360.dp -> 14.dp
-            isWideLayout -> 24.dp
-            else -> 20.dp
-        }
+        val headerPad = horizontalPad
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Responsive Header Bar
@@ -1456,6 +1452,7 @@ fun ProductEditorDialog(
                 FilterChip(
                     selected = unit.equals(presetUnit, ignoreCase = true),
                     onClick = { unit = presetUnit; revalidateIfAttempted() },
+                    shape = RoundedCornerShape(10.dp),
                     label = { Text(presetUnit, maxLines = 1, softWrap = false) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
@@ -1529,7 +1526,7 @@ fun TermsCrudScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1973,53 +1970,59 @@ private fun TermConditionItemCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            onClick = onToggleDefault,
-                            shape = RoundedCornerShape(50),
-                            color = if (term.defaultSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Switch, onClick = onToggleDefault)
                                 .semantics {
-                                    role = Role.Switch
                                     selected = term.defaultSelected
                                 }
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (term.defaultSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                             ) {
-                                Text(
-                                    text = if (term.defaultSelected) "Default" else "Optional",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (term.defaultSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (term.defaultSelected) "Default" else "Optional",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (term.defaultSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
 
                         if (isInvoice) {
                             Surface(
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(8.dp),
                                 color = semanticColors.successContainer,
-                                border = BorderStroke(1.dp, semanticColors.successBorder)
+                                border = BorderStroke(1.dp, semanticColors.successBorder),
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             ) {
                                 Text(
                                     text = "Invoice",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                     color = semanticColors.onSuccessContainer,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
 
                         if (!term.fontStyle.equals("NORMAL", ignoreCase = true) || hasCustomColor) {
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceVariant
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -2394,6 +2397,7 @@ fun InlineTermStudioCard(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { fontStyle = styleCode },
+                                shape = RoundedCornerShape(10.dp),
                                 label = {
                                     Text(
                                         text = label,
@@ -2435,45 +2439,50 @@ fun InlineTermStudioCard(
                         TermStyleHelper.fontColors.forEach { (hexCode, colorName) ->
                             val chipColor = resolveTermComposeColor(hexCode)
                             val isSelected = fontColor.equals(hexCode, ignoreCase = true)
-                            Surface(
-                                onClick = { fontColor = hexCode },
-                                shape = RoundedCornerShape(50),
-                                color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background,
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                                ),
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = { fontColor = hexCode })
                                     .testTag("term_font_color_${colorName.lowercase().replace(" ", "_")}")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(chipColor),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = ContrastUtils.bestForegroundFor(chipColor),
-                                                modifier = Modifier.size(11.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = colorName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                                     )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(chipColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = ContrastUtils.bestForegroundFor(chipColor),
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = colorName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2786,7 +2795,7 @@ fun TermConditionDetailDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("term_detail_popup_close")
@@ -2802,7 +2811,7 @@ fun TermConditionDetailDialog(
             ) {
                 if (!badgeLabel.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(8.dp),
                         color = semanticColors.infoContainer,
                         border = BorderStroke(1.dp, semanticColors.infoBorder)
                     ) {
@@ -2817,7 +2826,7 @@ fun TermConditionDetailDialog(
                 }
                 if (isDefault == true) {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(8.dp),
                         color = semanticColors.successContainer,
                         border = BorderStroke(1.dp, semanticColors.successBorder)
                     ) {
@@ -2885,7 +2894,7 @@ fun TermsAndConditionsPickerDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("${dialogTestTag}_done_button")
@@ -2902,6 +2911,7 @@ fun TermsAndConditionsPickerDialog(
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search terms & conditions...") },
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             colors = bizQuoteOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()

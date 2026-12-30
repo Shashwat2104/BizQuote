@@ -73,6 +73,7 @@ fun DestructiveConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = { if (!isProcessing) onDismiss() },
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.testTag("destructive_confirmation_dialog"),
         containerColor = MaterialTheme.colorScheme.surface,
         icon = {
